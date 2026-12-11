@@ -25,11 +25,11 @@ import androidx.compose.ui.unit.sp
 import com.example.data.model.BioRewrite
 import com.example.data.model.DatingPlatform
 import com.example.data.model.HingePromptResult
+import com.example.data.model.UserBiography
+import com.example.data.remote.hasContextForGeneration
 import com.example.ui.components.AiLabelBadge
 import com.example.ui.components.ReportResultButton
 import com.example.ui.theme.RosePrimary
-
-import com.example.data.model.UserBiography
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +40,10 @@ fun BioRewriterScreen(
     hingePrompts: List<HingePromptResult>,
     biography: UserBiography = UserBiography(),
     isPremium: Boolean = false,
+    isGeneratingBios: Boolean = false,
+    bioRewriteError: String? = null,
+    isGeneratingPrompts: Boolean = false,
+    hingePromptsError: String? = null,
     onOpenPaywall: () -> Unit = {},
     onGenerateRewrites: () -> Unit,
     onGeneratePrompts: () -> Unit,
@@ -50,13 +54,16 @@ fun BioRewriterScreen(
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableStateOf(0) } // 0: Bios, 1: Hinge Prompts
+    val hasGenerationContext = currentBio.isNotBlank() || biography.hasContextForGeneration()
 
-    LaunchedEffect(Unit) {
-        if (rewrites.isEmpty()) {
-            onGenerateRewrites()
-        }
-        if (hingePrompts.isEmpty()) {
-            onGeneratePrompts()
+    LaunchedEffect(hasGenerationContext) {
+        if (hasGenerationContext) {
+            if (rewrites.isEmpty() && !isGeneratingBios && bioRewriteError == null) {
+                onGenerateRewrites()
+            }
+            if (hingePrompts.isEmpty() && !isGeneratingPrompts && hingePromptsError == null) {
+                onGeneratePrompts()
+            }
         }
     }
 
@@ -194,6 +201,7 @@ fun BioRewriterScreen(
                     }
                     Button(
                         onClick = onGenerateRewrites,
+                        enabled = hasGenerationContext && !isGeneratingBios,
                         modifier = Modifier.height(36.dp).testTag("regenerate_bios_button"),
                         colors = ButtonDefaults.buttonColors(containerColor = RosePrimary),
                         shape = RoundedCornerShape(8.dp)
@@ -204,10 +212,27 @@ fun BioRewriterScreen(
                     }
                 }
 
-                if (rewrites.isEmpty()) {
+                if (isGeneratingBios) {
                     Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = RosePrimary)
                     }
+                } else if (bioRewriteError != null) {
+                    GenerationErrorCard(
+                        title = "Could Not Generate Bio Variations",
+                        message = bioRewriteError,
+                        canRetry = hasGenerationContext,
+                        onRetry = onGenerateRewrites
+                    )
+                } else if (!hasGenerationContext && rewrites.isEmpty()) {
+                    MissingContextGuidanceCard(
+                        onEditBiography = onEditBiography,
+                        onBackToBioInput = onBack
+                    )
+                } else if (rewrites.isEmpty()) {
+                    MissingContextGuidanceCard(
+                        onEditBiography = onEditBiography,
+                        onBackToBioInput = onBack
+                    )
                 } else {
                     rewrites.forEachIndexed { index, item ->
                         val isLocked = !isPremium && index > 0
@@ -318,10 +343,27 @@ fun BioRewriterScreen(
                 }
             } else {
                 // Hinge Prompts
-                if (hingePrompts.isEmpty()) {
+                if (isGeneratingPrompts) {
                     Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = RosePrimary)
                     }
+                } else if (hingePromptsError != null) {
+                    GenerationErrorCard(
+                        title = "Could Not Generate Prompt Answers",
+                        message = hingePromptsError,
+                        canRetry = hasGenerationContext,
+                        onRetry = onGeneratePrompts
+                    )
+                } else if (!hasGenerationContext && hingePrompts.isEmpty()) {
+                    MissingContextGuidanceCard(
+                        onEditBiography = onEditBiography,
+                        onBackToBioInput = onBack
+                    )
+                } else if (hingePrompts.isEmpty()) {
+                    MissingContextGuidanceCard(
+                        onEditBiography = onEditBiography,
+                        onBackToBioInput = onBack
+                    )
                 } else {
                     hingePrompts.forEachIndexed { index, prompt ->
                         val isLocked = !isPremium && index > 0
@@ -436,5 +478,95 @@ private fun SuggestionBadge(text: String) {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
         )
+    }
+}
+
+@Composable
+private fun MissingContextGuidanceCard(
+    onEditBiography: () -> Unit,
+    onBackToBioInput: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp)
+            .testTag("bio_missing_context_card"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(imageVector = Icons.Default.Info, contentDescription = null, tint = RosePrimary, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Add a Bio or Profile Dossier First", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "To generate tailored bio variations and Hinge prompt answers, complete your Profile Dossier (job, hobbies, favorite food, or dating goals) or enter your current bio on the upload screen.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                lineHeight = 17.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onBackToBioInput,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Enter Bio", fontSize = 12.sp)
+                }
+                Button(
+                    onClick = onEditBiography,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = RosePrimary),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Edit Dossier", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GenerationErrorCard(
+    title: String,
+    message: String,
+    canRetry: Boolean,
+    onRetry: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp)
+            .testTag("bio_generation_error_card"),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(imageVector = Icons.Default.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onErrorContainer)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(message, fontSize = 12.sp, color = MaterialTheme.colorScheme.onErrorContainer, lineHeight = 16.sp)
+            if (canRetry) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = onRetry,
+                    colors = ButtonDefaults.buttonColors(containerColor = RosePrimary),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }

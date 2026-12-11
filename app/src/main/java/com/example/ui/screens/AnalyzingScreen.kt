@@ -50,6 +50,11 @@ fun AnalyzingScreen(
     currentStepText: String,
     photos: List<UserPhoto> = emptyList(),
     isAnalyzing: Boolean = true,
+    hasAuditResult: Boolean = !isAnalyzing,
+    auditError: String? = null,
+    isPremium: Boolean = false,
+    onOpenPaywall: () -> Unit = {},
+    onRetryAudit: () -> Unit = {},
     onUpdatePhotoEdits: (photoId: String, edits: PhotoEdits) -> Unit = { _, _ -> },
     onApplyEditsToAll: (edits: PhotoEdits) -> Unit = {},
     onSubmitToProfile: () -> Unit = {},
@@ -74,6 +79,8 @@ fun AnalyzingScreen(
     val activePhoto = photos.getOrNull(safeIndex)
     val currentEdits = activePhoto?.edits ?: PhotoEdits()
     val editedCount = photos.count { it.edits.isEdited }
+    val editedElsewhere = activePhoto != null && photos.any { it.id != activePhoto.id && it.edits.isEdited }
+    val isEditLockedForSelected = !isPremium && !currentEdits.isEdited && editedElsewhere
 
     val datingTips = listOf(
         "Tip: Softening harsh indoor skin shadows & widening jawline posture increases right-swipe rate by up to 34%.",
@@ -159,7 +166,11 @@ fun AnalyzingScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = if (isAnalyzing) "Auditing Dating Profile..." else "Audit Ready • Pre-Submit Review",
+            text = when {
+                isAnalyzing -> "Auditing Dating Profile..."
+                auditError != null -> "Audit Could Not Complete"
+                else -> "Audit Ready • Pre-Submit Review"
+            },
             fontSize = 20.sp,
             fontWeight = FontWeight.ExtraBold,
             textAlign = TextAlign.Center,
@@ -180,6 +191,14 @@ fun AnalyzingScreen(
                     strokeWidth = 2.5.dp
                 )
                 Spacer(modifier = Modifier.width(10.dp))
+            } else if (auditError != null) {
+                Icon(
+                    imageVector = Icons.Default.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
             } else {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
@@ -193,9 +212,77 @@ fun AnalyzingScreen(
                 text = currentStepText,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (auditError != null && !isAnalyzing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+        }
+
+        if (auditError != null && !isAnalyzing) {
+            Spacer(modifier = Modifier.height(14.dp))
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("audit_error_card"),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.4f))
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.WarningAmber,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Profile Audit Failed",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = auditError,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        lineHeight = 16.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onBackToUpload,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .testTag("error_back_to_upload_button"),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Back to Upload", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Button(
+                            onClick = onRetryAudit,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .testTag("retry_audit_button"),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = RosePrimary)
+                        ) {
+                            Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Retry Audit", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(18.dp))
@@ -685,7 +772,11 @@ fun AnalyzingScreen(
                                     if (photos.size > 1) {
                                         FilledTonalButton(
                                             onClick = {
-                                                onApplyEditsToAll(currentEdits)
+                                                if (isPremium) {
+                                                    onApplyEditsToAll(currentEdits)
+                                                } else {
+                                                    onOpenPaywall()
+                                                }
                                             },
                                             modifier = Modifier
                                                 .weight(1.2f)
@@ -693,10 +784,34 @@ fun AnalyzingScreen(
                                                 .testTag("apply_edits_all_photos_button"),
                                             shape = RoundedCornerShape(10.dp)
                                         ) {
-                                            Icon(imageVector = Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Icon(
+                                                imageVector = if (isPremium) Icons.Default.DoneAll else Icons.Default.Lock,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp)
+                                            )
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Apply to All ${photos.size} Photos", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                            Text(
+                                                text = if (isPremium) "Apply to All ${photos.size} Photos" else "Unlock All Edits",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
                                         }
+                                    }
+                                }
+                                if (isEditLockedForSelected) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth().clickable { onOpenPaywall() }
+                                    ) {
+                                        Text(
+                                            text = "1 free studio edit used on another photo. Tap here to unlock unlimited edits & full Dating Counselor guidance.",
+                                            fontSize = 11.sp,
+                                            color = RosePrimary,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(10.dp)
+                                        )
                                     }
                                 }
                             }
@@ -711,8 +826,10 @@ fun AnalyzingScreen(
         // =========================================================================
         // PRIMARY SUBMIT TO PROFILE CTA BUTTON
         // =========================================================================
+        val canSubmit = !isAnalyzing && hasAuditResult && auditError == null
         Button(
             onClick = onSubmitToProfile,
+            enabled = canSubmit,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp)

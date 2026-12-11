@@ -38,6 +38,8 @@ fun CompatibleAppsScreen(
     currentGender: UserGender,
     currentPreference: InterestedIn,
     currentPlatform: DatingPlatform,
+    isProfileSetupComplete: Boolean = false,
+    onCompleteProfileSetup: () -> Unit = {},
     onGenderSelected: (UserGender) -> Unit,
     onPreferenceSelected: (InterestedIn) -> Unit,
     onPlatformSelected: (DatingPlatform) -> Unit,
@@ -48,10 +50,15 @@ fun CompatibleAppsScreen(
     val context = LocalContext.current
     var selectedGender by remember(currentGender) { mutableStateOf(currentGender) }
     var selectedPreference by remember(currentPreference) { mutableStateOf(currentPreference) }
+    var showFullDirectory by remember { mutableStateOf(false) }
 
-    val compatibleApps = remember(selectedGender, selectedPreference) {
+    val tailoredApps = remember(selectedGender, selectedPreference) {
         CompatibleAppsProvider.getCompatibleApps(selectedGender, selectedPreference)
     }
+    val allDirectoryApps = remember(selectedGender, selectedPreference) {
+        CompatibleAppsProvider.getAllCompatibleAppsDirectory(selectedGender, selectedPreference)
+    }
+    val compatibleApps = if (showFullDirectory) allDirectoryApps else tailoredApps
 
     Scaffold(
         topBar = {
@@ -64,9 +71,13 @@ fun CompatibleAppsScreen(
                             fontSize = 18.sp
                         )
                         Text(
-                            text = "Targeted match pools & coach strategy",
+                            text = if (isProfileSetupComplete) {
+                                "One-click Google Play links unlocked"
+                            } else {
+                                "Preview destinations • Complete profile to activate links"
+                            },
                             fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isProfileSetupComplete) RosePrimary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
@@ -280,6 +291,110 @@ fun CompatibleAppsScreen(
                 }
             }
 
+            // Profile Setup Activation Gate Banner
+            if (!isProfileSetupComplete) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("profile_setup_link_gate_banner"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        ),
+                        border = CardDefaults.outlinedCardBorder()
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.LockClock,
+                                    contentDescription = null,
+                                    tint = RosePrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Preview Mode — Set Up Your Profile First",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = RosePrimary
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Here are the dating sites Suiter can prepare you for. Finish your quick profile setup so we can match your vibe and activate one-click Google Play Store links.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 17.sp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = onCompleteProfileSetup,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp)
+                                    .testTag("complete_profile_to_unlock_links_button"),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = RosePrimary)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PersonAdd,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Complete Profile Setup to Activate Links",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Directory Toggle: Tailored vs Full Play Store Directory
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = !showFullDirectory,
+                        onClick = { showFullDirectory = false },
+                        label = {
+                            Text(
+                                text = "Tailored Picks (${tailoredApps.size})",
+                                fontSize = 12.sp,
+                                fontWeight = if (!showFullDirectory) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        modifier = Modifier.weight(1f).testTag("filter_tailored_apps_chip"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = RosePrimary,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                    FilterChip(
+                        selected = showFullDirectory,
+                        onClick = { showFullDirectory = true },
+                        label = {
+                            Text(
+                                text = "All Dating Sites (${allDirectoryApps.size})",
+                                fontSize = 12.sp,
+                                fontWeight = if (showFullDirectory) FontWeight.Bold else FontWeight.Normal
+                            )
+                        },
+                        modifier = Modifier.weight(1f).testTag("filter_all_apps_chip"),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = CoralAccent,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+            }
+
             // Results Heading
             item {
                 Row(
@@ -288,7 +403,7 @@ fun CompatibleAppsScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Top Compatible Platforms (${compatibleApps.size})",
+                        text = if (showFullDirectory) "All Supported Platforms (${compatibleApps.size})" else "Top Compatible Platforms (${compatibleApps.size})",
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )
@@ -306,8 +421,11 @@ fun CompatibleAppsScreen(
                 AppMatchCard(
                     app = app,
                     isCurrentActive = app.associatedPlatform == currentPlatform,
+                    isPlayStoreLinkActive = isProfileSetupComplete,
                     onOpenPlayStore = {
-                        openPlayStore(context, app.playStorePackage)
+                        if (isProfileSetupComplete) {
+                            openPlayStore(context, app.playStorePackage)
+                        }
                     },
                     onSelectPlatform = { platform ->
                         onPlatformSelected(platform)
@@ -329,6 +447,7 @@ fun CompatibleAppsScreen(
 private fun AppMatchCard(
     app: CompatibleApp,
     isCurrentActive: Boolean,
+    isPlayStoreLinkActive: Boolean,
     onOpenPlayStore: () -> Unit,
     onSelectPlatform: (DatingPlatform) -> Unit,
     onNavigateToUpload: () -> Unit,
@@ -517,9 +636,10 @@ private fun AppMatchCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Open in Play Store button
+                // Open in Play Store button (inactive until profile setup completes)
                 OutlinedButton(
                     onClick = onOpenPlayStore,
+                    enabled = isPlayStoreLinkActive,
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
@@ -527,15 +647,16 @@ private fun AppMatchCard(
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Launch,
+                        imageVector = if (isPlayStoreLinkActive) Icons.Default.Launch else Icons.Default.Lock,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Play Store",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                        text = if (isPlayStoreLinkActive) "Play Store" else "Finish Profile",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
 

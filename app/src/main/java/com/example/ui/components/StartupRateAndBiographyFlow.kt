@@ -231,13 +231,13 @@ fun PersonalBiographyModal(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Your Suiter Profile Dossier",
+                            text = "Your Suiter Profile Setup",
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold,
                             color = RosePrimary
                         )
                         Text(
-                            text = "Used by our seasoned dating coach to write authentic, magnetic bios and recommend your best dating site.",
+                            text = "Relaxed & easy—share a few details so Suiter can tailor your dating site match and unlock your direct Play Store links.",
                             fontSize = 11.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 15.sp
@@ -245,6 +245,31 @@ fun PersonalBiographyModal(
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(imageVector = Icons.Default.Close, contentDescription = "Close")
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Preview-only notice of dating sites Suiter directs to (links stay inactive during setup)
+                Surface(
+                    color = RosePrimary.copy(alpha = 0.08f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = "Platforms you'll unlock after setup:",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = RosePrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Hinge • Bumble • Tinder • OkCupid • Match • eharmony • Coffee Meets Bagel • Feeld • HER • Grindr • Scruff • happn & more (links inactive until saved)",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 14.sp
+                        )
                     }
                 }
 

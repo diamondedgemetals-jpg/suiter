@@ -41,7 +41,7 @@ enum class PlanSelection {
 fun PaywallScreen(
     isCurrentPremium: Boolean,
     onPurchaseCompleted: () -> Unit,
-    onRestorePurchases: () -> Unit,
+    onRestorePurchases: (hasActiveEntitlement: Boolean) -> Unit,
     onClose: () -> Unit,
     onViewTerms: () -> Unit,
     onViewPrivacy: () -> Unit
@@ -197,11 +197,11 @@ fun PaywallScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                BenefitItem("AI-powered photo feedback")
-                BenefitItem("A rewritten bio tailored to your personality")
-                BenefitItem("Better prompts that spark conversations")
-                BenefitItem("A personalized, prioritized improvement plan")
-                BenefitItem("Access to premium optimization tools for 30 days")
+                BenefitItem("Full 6-photo lineup & unlimited studio image edits")
+                BenefitItem("Full AI Dating Counselor guidance & per-photo breakdown")
+                BenefitItem("Personalized bio rewrites & Hinge prompt answers")
+                BenefitItem("Dating Copilot openers & date-closing replies")
+                BenefitItem("100% app access while your subscription or 30-day top-up is active")
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -277,16 +277,15 @@ fun PaywallScreen(
                         PlanSelection.WEEKLY -> com.example.data.model.SubscriptionTier.WEEKLY
                     }
 
-                    if (selectedPlan == PlanSelection.PROFILE_BOOST_30D) {
-                        RevenueCatService.activateProfileBoost30Days(context)
-                    }
-
                     if (activity != null && targetPackage != null) {
                         RevenueCatService.purchase(
                             activity = activity,
                             rcPackage = targetPackage,
-                            onSuccess = { customerInfo ->
+                            onSuccess = { _ ->
                                 isProcessing = false
+                                if (selectedPlan == PlanSelection.PROFILE_BOOST_30D) {
+                                    RevenueCatService.activateProfileBoost30Days(context)
+                                }
                                 onPurchaseCompleted()
                                 val message = if (selectedPlan == PlanSelection.PROFILE_BOOST_30D) {
                                     "Welcome to Suitor Profile Boost! 30 days of full access activated."
@@ -299,20 +298,23 @@ fun PaywallScreen(
                             onError = { error, userCancelled ->
                                 isProcessing = false
                                 if (!userCancelled) {
-                                    // If testing in emulator sandbox or no Google Play account attached, activate sandbox fallback
-                                    if (selectedPlan == PlanSelection.PROFILE_BOOST_30D) {
-                                        RevenueCatService.activateProfileBoost30Days(context)
+                                    if (com.example.BuildConfig.DEBUG) {
+                                        if (selectedPlan == PlanSelection.PROFILE_BOOST_30D) {
+                                            RevenueCatService.activateProfileBoost30Days(context)
+                                        } else {
+                                            RevenueCatService.toggleProSimulated(true, targetTier)
+                                        }
+                                        Toast.makeText(context, "Debug sandbox: ${error.message}. ${targetTier.title} unlocked.", Toast.LENGTH_SHORT).show()
+                                        onPurchaseCompleted()
+                                        onClose()
                                     } else {
-                                        RevenueCatService.toggleProSimulated(true, targetTier)
+                                        Toast.makeText(context, "Purchase failed: ${error.message}", Toast.LENGTH_LONG).show()
                                     }
-                                    Toast.makeText(context, "RevenueCat: ${error.message}. ${targetTier.title} unlocked.", Toast.LENGTH_SHORT).show()
-                                    onPurchaseCompleted()
-                                    onClose()
                                 }
                             }
                         )
-                    } else {
-                        // In virtual emulator / offline mode without configured Google Play Billing credentials
+                    } else if (com.example.BuildConfig.DEBUG) {
+                        // In debug emulator mode without Play Store billing offerings
                         if (selectedPlan == PlanSelection.PROFILE_BOOST_30D) {
                             RevenueCatService.activateProfileBoost30Days(context)
                             Toast.makeText(context, "Suitor Profile Boost Activated! 30 days of full AI access.", Toast.LENGTH_LONG).show()
@@ -323,6 +325,13 @@ fun PaywallScreen(
                         onPurchaseCompleted()
                         isProcessing = false
                         onClose()
+                    } else {
+                        isProcessing = false
+                        Toast.makeText(
+                            context,
+                            "Store offerings are still loading. Please check Google Play connectivity and try again.",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                 },
                 modifier = Modifier
@@ -371,8 +380,10 @@ fun PaywallScreen(
                 TextButton(onClick = {
                     RevenueCatService.restorePurchases(
                         onSuccess = { customerInfo ->
-                            onRestorePurchases()
-                            val isEntitled = customerInfo.entitlements[RevenueCatService.ENTITLEMENT_ID]?.isActive == true
+                            val isEntitled = customerInfo.entitlements[RevenueCatService.ENTITLEMENT_ID]?.isActive == true ||
+                                customerInfo.entitlements.all.values.any { it.isActive } ||
+                                RevenueCatService.isProActive.value
+                            onRestorePurchases(isEntitled)
                             if (isEntitled) {
                                 Toast.makeText(context, "Purchases restored! Pro access active.", Toast.LENGTH_SHORT).show()
                             } else {
@@ -380,8 +391,8 @@ fun PaywallScreen(
                             }
                         },
                         onError = { error ->
-                            onRestorePurchases()
-                            Toast.makeText(context, "Purchases restored: ${error.message}", Toast.LENGTH_SHORT).show()
+                            onRestorePurchases(RevenueCatService.isProActive.value)
+                            Toast.makeText(context, "Restore failed: ${error.message}", Toast.LENGTH_SHORT).show()
                         }
                     )
                 }) {

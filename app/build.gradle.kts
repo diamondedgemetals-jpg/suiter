@@ -14,7 +14,7 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.datingoptimizer.rvxqpm"
-    minSdk = 24
+    minSdk = 26
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
@@ -40,8 +40,14 @@ android {
     }
   }
 
+  val configuredBackendUrl = (providers.gradleProperty("SUITER_BACKEND_URL").orNull
+    ?: providers.environmentVariable("SUITER_BACKEND_URL").orNull
+    ?: "").trim()
+
   buildTypes {
     release {
+      val escapedReleaseUrl = configuredBackendUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+      buildConfigField("String", "SUITER_BACKEND_URL", "\"$escapedReleaseUrl\"")
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -50,6 +56,9 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      val debugBackendUrl = configuredBackendUrl.ifBlank { "http://10.0.2.2:8080/" }
+      val escapedDebugUrl = debugBackendUrl.replace("\\", "\\\\").replace("\"", "\\\"")
+      buildConfigField("String", "SUITER_BACKEND_URL", "\"$escapedDebugUrl\"")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
@@ -76,6 +85,9 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("GEMINI_API_KEY")
+  ignoreList.add("API_SHARED_TOKEN")
+  ignoreList.add("SUITER_BACKEND_URL")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
@@ -123,6 +135,7 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
+  implementation(libs.mlkit.genai.prompt)
   implementation(libs.okhttp)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
@@ -132,6 +145,7 @@ dependencies {
   testImplementation(libs.androidx.junit)
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
+  testImplementation(libs.mockwebserver)
   testImplementation(libs.robolectric)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)

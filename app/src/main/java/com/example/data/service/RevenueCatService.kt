@@ -274,14 +274,23 @@ object RevenueCatService {
             else -> SubscriptionTier.MONTHLY
         }
 
-        if (targetTier == SubscriptionTier.PROFILE_BOOST) {
-            activateProfileBoost30Days(activity)
-        }
-
         if (!isConfigured || !_isLiveSdkActive.value) {
-            // Instant seamless Sandbox purchase for emulator / test mode
-            toggleProSimulated(true, targetTier)
-            _statusMessage.value = "Suiter ${targetTier.title} Unlocked (Sandbox Mode)"
+            if (BuildConfig.DEBUG) {
+                if (targetTier == SubscriptionTier.PROFILE_BOOST) {
+                    activateProfileBoost30Days(activity)
+                } else {
+                    toggleProSimulated(true, targetTier)
+                }
+                _statusMessage.value = "Suiter ${targetTier.title} Unlocked (Debug Sandbox)"
+            } else {
+                onError(
+                    PurchasesError(
+                        PurchasesErrorCode.PurchaseNotAllowedError,
+                        "Google Play Billing is unavailable. Please check your Play Store connection."
+                    ),
+                    false
+                )
+            }
             return
         }
 
@@ -293,14 +302,30 @@ object RevenueCatService {
                     onError(error, userCancelled)
                 },
                 onSuccess = { _, customerInfo ->
+                    if (targetTier == SubscriptionTier.PROFILE_BOOST) {
+                        activateProfileBoost30Days(activity)
+                    }
                     checkEntitlement(customerInfo)
                     onSuccess(customerInfo)
                 }
             )
         } catch (e: Throwable) {
             Log.w(TAG, "Suppressed purchase exception: ${e.message}")
-            // Fallback to sandbox unlock so the user in emulator is never blocked
-            toggleProSimulated(true, targetTier)
+            if (BuildConfig.DEBUG) {
+                if (targetTier == SubscriptionTier.PROFILE_BOOST) {
+                    activateProfileBoost30Days(activity)
+                } else {
+                    toggleProSimulated(true, targetTier)
+                }
+            } else {
+                onError(
+                    PurchasesError(
+                        PurchasesErrorCode.UnknownError,
+                        e.message ?: "Purchase could not be completed."
+                    ),
+                    false
+                )
+            }
         }
     }
 
@@ -308,10 +333,19 @@ object RevenueCatService {
         onSuccess: (CustomerInfo) -> Unit,
         onError: (PurchasesError) -> Unit
     ) {
+        appContext?.let { checkStoredBoostAccess(it) }
         if (!isConfigured || !_isLiveSdkActive.value) {
-            // Sandbox restore
-            toggleProSimulated(true, SubscriptionTier.MONTHLY)
-            _statusMessage.value = "Suiter Pro Restored (Sandbox Mode)"
+            if (BuildConfig.DEBUG) {
+                toggleProSimulated(true, SubscriptionTier.MONTHLY)
+                _statusMessage.value = "Suiter Pro Restored (Debug Sandbox)"
+            } else {
+                onError(
+                    PurchasesError(
+                        PurchasesErrorCode.StoreProblemError,
+                        "Unable to reach Google Play Billing to restore purchases."
+                    )
+                )
+            }
             return
         }
 
@@ -329,7 +363,16 @@ object RevenueCatService {
             })
         } catch (e: Throwable) {
             Log.w(TAG, "Suppressed restore exception: ${e.message}")
-            toggleProSimulated(true, SubscriptionTier.MONTHLY)
+            if (BuildConfig.DEBUG) {
+                toggleProSimulated(true, SubscriptionTier.MONTHLY)
+            } else {
+                onError(
+                    PurchasesError(
+                        PurchasesErrorCode.UnknownError,
+                        e.message ?: "Restore could not be completed."
+                    )
+                )
+            }
         }
     }
 

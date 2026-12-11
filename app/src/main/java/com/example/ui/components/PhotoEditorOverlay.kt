@@ -47,6 +47,8 @@ import kotlin.math.roundToInt
 fun PhotoEditorOverlay(
     photos: List<UserPhoto>,
     initialPhotoIndex: Int = 0,
+    isPremium: Boolean = false,
+    onOpenPaywall: () -> Unit = {},
     onUpdatePhotoEdits: (photoId: String, edits: PhotoEdits) -> Unit,
     onApplyEditsToAll: (edits: PhotoEdits) -> Unit = {},
     onDismiss: () -> Unit,
@@ -63,6 +65,8 @@ fun PhotoEditorOverlay(
     val safeIndex = selectedIndex.coerceIn(0, (photos.size - 1).coerceAtLeast(0))
     val activePhoto = photos[safeIndex]
     val currentEdits = activePhoto.edits
+    val editedElsewhere = photos.any { it.id != activePhoto.id && it.edits.isEdited }
+    val isEditLockedForThisPhoto = !isPremium && !currentEdits.isEdited && editedElsewhere
 
     var selectedTab by remember { mutableStateOf(0) } // 0 = Skin & Tone Filters, 1 = Jawline & Perspective Mesh
     var showOriginal by remember { mutableStateOf(false) }
@@ -175,6 +179,43 @@ fun PhotoEditorOverlay(
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                // Interactive Compose Canvas Viewport + Free-Edit Limit Banner
+                if (isEditLockedForThisPhoto) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 10.dp)
+                            .testTag("free_edit_limit_banner"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.4f))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Text(
+                                text = "1 Free Studio Edit Used",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = RosePrimary
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = "Free plan includes 1 free image edit (you can still adjust or reset that photo). Upgrade or add a 30-day Boost top-up to edit your full photo lineup.",
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Button(
+                                onClick = onOpenPaywall,
+                                modifier = Modifier.fillMaxWidth().height(38.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = RosePrimary)
+                            ) {
+                                Text("Unlock Full Lineup Editing", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
 
                 // =========================================================================

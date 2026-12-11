@@ -39,6 +39,7 @@ fun ScoreRevealScreen(
     audit: ProfileAuditResult,
     photos: List<UserPhoto>,
     isPremium: Boolean,
+    onDeviceCoachTip: String? = null,
     onOpenPaywall: () -> Unit,
     onOpenBioRewriter: () -> Unit,
     onOpenCopilot: () -> Unit,
@@ -87,6 +88,53 @@ fun ScoreRevealScreen(
             }
 
             Spacer(modifier = Modifier.height(14.dp))
+
+            if (!audit.visualAnalysisPerformed || audit.limitations.isNotEmpty()) {
+                val limitationNotes = audit.limitations.ifEmpty {
+                    listOf("Pixel-level image inspection was not performed because local image bytes were unavailable. Scores and feedback are based on your photo slot metadata, bio, and dossier.")
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("visual_limitations_banner"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = GoldAccent.copy(alpha = 0.14f)
+                    ),
+                    border = CardDefaults.outlinedCardBorder()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Info,
+                            contentDescription = "Audit Scope Notice",
+                            tint = CoralAccent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = if (!audit.visualAnalysisPerformed) "Metadata & Bio-Assisted Audit" else "Audit Notes",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            limitationNotes.forEach { note ->
+                                Text(
+                                    text = note,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
 
             // Overall Score Card
             Card(
@@ -164,39 +212,64 @@ fun ScoreRevealScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Dating Coach Honest Assessment Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(imageVector = Icons.Default.Psychology, contentDescription = null, tint = RosePrimary, modifier = Modifier.size(20.dp))
+            if (!onDeviceCoachTip.isNullOrBlank()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().testTag("on_device_coach_tip_card"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = GreenSuccess.copy(alpha = 0.1f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(imageVector = Icons.Default.Favorite, contentDescription = null, tint = RosePrimary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Dating Coach Strategic Diagnosis", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            text = onDeviceCoachTip,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 16.sp
+                        )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Top Strength: ${audit.topStrength}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Conversion Leak: ${audit.topFix}",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = RosePrimary,
-                        lineHeight = 16.sp
-                    )
                 }
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            // Dating Coach Honest Assessment Card (Full Dating Counselor Guidance requires active subscription/top-up)
+            if (isPremium) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(imageVector = Icons.Default.Psychology, contentDescription = null, tint = RosePrimary, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Dating Counselor Strategic Diagnosis", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Top Strength: ${audit.topStrength}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Conversion Leak: ${audit.topFix}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = RosePrimary,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
 
-            // Free Instant Fix Insight (Compliance Requirement: 1 free insight immediately provided)
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+
+            // Free Instant Fix Insight (Limited coaching on Free tier)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
@@ -213,7 +286,7 @@ fun ScoreRevealScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Free Quick Fix (High Impact)",
+                            text = if (isPremium) "Dating Counselor Quick Fix" else "Limited Free Coaching Tip",
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                             color = RosePrimary
@@ -341,11 +414,11 @@ fun ScoreRevealScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(imageVector = Icons.Default.Lock, contentDescription = null, tint = CoralAccent, modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Unlock 4 Deeper Red-Flag Fixes", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Unlock Full Dating Counselor & 6-Photo Lineup", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Get exact crop coordinates, facial symmetry feedback, bio rewrite generator, and dating conversation copilot.",
+                            text = "An active subscription or 30-day Boost top-up unlocks 100% of Suiter: full Dating Counselor guidance, all-photo audits, unlimited studio edits, full 6-photo lineup, Bio Rewriter, and Dating Copilot.",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             lineHeight = 16.sp
@@ -357,7 +430,7 @@ fun ScoreRevealScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = RosePrimary),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("See Premium Plans (From $1.15/wk)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("Unlock 100% Guidance & Full Lineup", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 }

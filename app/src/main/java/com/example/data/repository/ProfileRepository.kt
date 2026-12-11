@@ -1,21 +1,57 @@
 package com.example.data.repository
 
-import com.example.data.model.*
+import android.content.Context
+import android.util.Log
+import com.example.data.model.AppThemeMode
+import com.example.data.model.BioRewrite
+import com.example.data.model.CompatibleApp
+import com.example.data.model.CompatibleAppsProvider
+import com.example.data.model.CopilotReply
+import com.example.data.model.DatingAppRecommendation
+import com.example.data.model.DatingPlatform
+import com.example.data.model.HingePromptResult
+import com.example.data.model.InterestedIn
+import com.example.data.model.PhotoEdits
+import com.example.data.model.ProfileAuditResult
+import com.example.data.model.ReportLog
+import com.example.data.model.SubscriptionTier
+import com.example.data.model.UserBiography
+import com.example.data.model.UserGender
+import com.example.data.model.UserPhoto
+import com.example.data.remote.BackendResult
+import com.example.data.remote.BiographyContextDto
+import com.example.data.remote.toContextDtoOrNull
 import com.example.data.service.GeminiOptimizerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
 
-import android.content.Context
-import android.content.SharedPreferences
-import android.util.Log
+private data class AuditInputSnapshot(
+    val photos: List<Triple<String, String, PhotoEdits>>,
+    val currentBio: String,
+    val platform: DatingPlatform,
+    val biographyContext: BiographyContextDto?
+)
 
 class ProfileRepository(
     private var appContext: Context? = null,
     private val geminiService: GeminiOptimizerService = GeminiOptimizerService()
 ) {
+    companion object {
+        const val FREE_MAX_PHOTOS = 3
+        const val PREMIUM_MAX_PHOTOS = 6
+        const val FREE_MAX_EDITED_PHOTOS = 1
+    }
+
     private val PREFS_NAME = "suiter_user_dossier"
+
+    init {
+        appContext?.applicationContext?.let { ctx ->
+            this.appContext = ctx
+            geminiService.attachContext(ctx)
+        }
+    }
 
     // Biography Dossier & Persistence
     private val _userBiography = MutableStateFlow(UserBiography())
@@ -64,16 +100,39 @@ class ProfileRepository(
     private val _auditResult = MutableStateFlow<ProfileAuditResult?>(null)
     val auditResult: StateFlow<ProfileAuditResult?> = _auditResult.asStateFlow()
 
+    private val _auditError = MutableStateFlow<String?>(null)
+    val auditError: StateFlow<String?> = _auditError.asStateFlow()
+
+    private var lastSuccessfulAuditSnapshot: AuditInputSnapshot? = null
+
     // Bio Rewrites & Hinge Prompts
     private val _bioRewrites = MutableStateFlow<List<BioRewrite>>(emptyList())
     val bioRewrites: StateFlow<List<BioRewrite>> = _bioRewrites.asStateFlow()
 
+    private val _isGeneratingBios = MutableStateFlow(false)
+    val isGeneratingBios: StateFlow<Boolean> = _isGeneratingBios.asStateFlow()
+
+    private val _bioRewriteError = MutableStateFlow<String?>(null)
+    val bioRewriteError: StateFlow<String?> = _bioRewriteError.asStateFlow()
+
     private val _hingePrompts = MutableStateFlow<List<HingePromptResult>>(emptyList())
     val hingePrompts: StateFlow<List<HingePromptResult>> = _hingePrompts.asStateFlow()
+
+    private val _isGeneratingPrompts = MutableStateFlow(false)
+    val isGeneratingPrompts: StateFlow<Boolean> = _isGeneratingPrompts.asStateFlow()
+
+    private val _hingePromptsError = MutableStateFlow<String?>(null)
+    val hingePromptsError: StateFlow<String?> = _hingePromptsError.asStateFlow()
 
     // Copilot
     private val _copilotReplies = MutableStateFlow<List<CopilotReply>>(emptyList())
     val copilotReplies: StateFlow<List<CopilotReply>> = _copilotReplies.asStateFlow()
+
+    private val _isCopilotLoading = MutableStateFlow(false)
+    val isCopilotLoading: StateFlow<Boolean> = _isCopilotLoading.asStateFlow()
+
+    private val _copilotError = MutableStateFlow<String?>(null)
+    val copilotError: StateFlow<String?> = _copilotError.asStateFlow()
 
     // Subscriptions (RevenueCat & Google Play Billing)
     private val _isPremiumUser = MutableStateFlow(false)
@@ -99,8 +158,10 @@ class ProfileRepository(
     }
 
     fun initContext(context: Context) {
-        this.appContext = context.applicationContext
-        loadFromPreferences(context)
+        val applicationContext = context.applicationContext
+        this.appContext = applicationContext
+        geminiService.attachContext(applicationContext)
+        loadFromPreferences(applicationContext)
     }
 
     private fun loadFromPreferences(context: Context) {
@@ -158,13 +219,11 @@ class ProfileRepository(
     }
 
     fun saveUserBiography(biography: UserBiography, context: Context? = appContext): Boolean {
-        // Enforce 18+ age verification
         val birthYear = biography.birthYear
         val currentYear = 2026
         val calculatedAge = birthYear?.let { currentYear - it }
 
         if (birthYear != null && calculatedAge != null && calculatedAge < 18) {
-            // Under 18: Disallow profile creation
             return false
         }
 
@@ -200,21 +259,18 @@ class ProfileRepository(
             }
         }
 
-        // Sync with Firebase Firestore when available
         syncBiographyToFirebase(finalizedBio)
         return true
     }
 
     private fun syncBiographyToFirebase(bio: UserBiography) {
         try {
-            // Attempt Firebase sync if Firebase Firestore is available in classpath
             val firestoreClass = Class.forName("com.google.firebase.firestore.FirebaseFirestore")
             val getInstanceMethod = firestoreClass.getMethod("getInstance")
             val db = getInstanceMethod.invoke(null)
             if (db != null) {
                 val collectionMethod = firestoreClass.getMethod("collection", String::class.java)
-                val usersCol = collectionMethod.invoke(db, "users")
-                // Non-blocking firestore write attempt
+                collectionMethod.invoke(db, "users")
                 _userBiography.value = bio.copy(savedToFirebase = true)
                 appContext?.let { ctx ->
                     ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -266,10 +322,22 @@ class ProfileRepository(
         _userBio.value = bio
     }
 
+    fun maxAllowedPhotos(): Int = if (_isPremiumUser.value) PREMIUM_MAX_PHOTOS else FREE_MAX_PHOTOS
+
+    fun editedPhotoCount(): Int = _userPhotos.value.count { it.edits.isEdited }
+
+    fun canEditPhoto(photoId: String): Boolean {
+        if (_isPremiumUser.value) return true
+        val target = _userPhotos.value.find { it.id == photoId }
+        if (target?.edits?.isEdited == true) return true
+        return editedPhotoCount() < FREE_MAX_EDITED_PHOTOS
+    }
+
     fun addPhotos(uris: List<String>) {
+        val maxPhotos = maxAllowedPhotos()
         val current = _userPhotos.value.toMutableList()
         uris.forEach { uri ->
-            if (current.none { it.uriString == uri } && current.size < 6) {
+            if (current.none { it.uriString == uri } && current.size < maxPhotos) {
                 current.add(UserPhoto(id = UUID.randomUUID().toString(), uriString = uri))
             }
         }
@@ -280,16 +348,24 @@ class ProfileRepository(
         _userPhotos.value = _userPhotos.value.filter { it.id != id }
     }
 
-    fun updatePhotoEdits(photoId: String, edits: PhotoEdits) {
+    fun updatePhotoEdits(photoId: String, edits: PhotoEdits): Boolean {
+        if (edits.isEdited && !canEditPhoto(photoId)) {
+            return false
+        }
         _userPhotos.value = _userPhotos.value.map { photo ->
             if (photo.id == photoId) photo.copy(edits = edits) else photo
         }
+        return true
     }
 
-    fun applyEditsToAllPhotos(edits: PhotoEdits) {
+    fun applyEditsToAllPhotos(edits: PhotoEdits): Boolean {
+        if (!_isPremiumUser.value && edits.isEdited && _userPhotos.value.size > FREE_MAX_EDITED_PHOTOS) {
+            return false
+        }
         _userPhotos.value = _userPhotos.value.map { photo ->
             photo.copy(edits = edits)
         }
+        return true
     }
 
     fun reorderPhotos(fromIndex: Int, toIndex: Int) {
@@ -301,60 +377,159 @@ class ProfileRepository(
         }
     }
 
+    private fun currentAuditSnapshot(): AuditInputSnapshot {
+        return AuditInputSnapshot(
+            photos = _userPhotos.value.map { Triple(it.id, it.uriString, it.edits) },
+            currentBio = _userBio.value.trim(),
+            platform = _selectedPlatform.value,
+            biographyContext = _userBiography.value.toContextDtoOrNull()
+        )
+    }
+
     suspend fun runProfileAudit() {
         _isAnalyzing.value = true
-        _analysisStep.value = "Scanning photo clarity, lighting, and facial composition..."
-        kotlinx.coroutines.delay(700)
-        _analysisStep.value = "Evaluating lead photo potential and facial expression signals..."
-        kotlinx.coroutines.delay(700)
-        _analysisStep.value = "Analyzing photo sequence diversity and detecting clutter flags..."
-        kotlinx.coroutines.delay(700)
-        _analysisStep.value = "Scan complete! Edit your pictures below or submit directly to your profile."
+        _auditError.value = null
+        _auditResult.value = null
+        lastSuccessfulAuditSnapshot = null
+        _analysisStep.value = "Preparing photos and contacting Suiter AI..."
 
-        val result = geminiService.analyzePhotosAndBio(
-            photos = _userPhotos.value,
-            currentBio = _userBio.value,
-            platform = _selectedPlatform.value,
-            biography = _userBiography.value
-        )
-
-        _auditResult.value = result
-        _isAnalyzing.value = false
+        val snapshot = currentAuditSnapshot()
+        try {
+            when (
+                val result = geminiService.analyzePhotosAndBioResult(
+                    photos = _userPhotos.value,
+                    currentBio = _userBio.value,
+                    platform = _selectedPlatform.value,
+                    biography = _userBiography.value
+                )
+            ) {
+                is BackendResult.Success -> {
+                    _auditResult.value = result.data
+                    lastSuccessfulAuditSnapshot = snapshot
+                    _auditError.value = null
+                    _analysisStep.value = "Scan complete! Edit your pictures below or submit directly to your profile."
+                }
+                is BackendResult.Error -> {
+                    _auditResult.value = null
+                    lastSuccessfulAuditSnapshot = null
+                    _auditError.value = result.userMessage
+                    _analysisStep.value = "Unable to complete profile audit."
+                }
+            }
+        } finally {
+            _isAnalyzing.value = false
+        }
     }
 
     suspend fun refreshAuditForEditedPhotos() {
-        val result = geminiService.analyzePhotosAndBio(
-            photos = _userPhotos.value,
-            currentBio = _userBio.value,
-            platform = _selectedPlatform.value,
-            biography = _userBiography.value
-        )
-        _auditResult.value = result
+        val currentSnapshot = currentAuditSnapshot()
+        if (_auditResult.value != null && lastSuccessfulAuditSnapshot == currentSnapshot) {
+            _auditError.value = null
+            return
+        }
+
+        _isAnalyzing.value = true
+        _auditError.value = null
+        _analysisStep.value = "Updating audit for your latest photos and edits..."
+        try {
+            when (
+                val result = geminiService.analyzePhotosAndBioResult(
+                    photos = _userPhotos.value,
+                    currentBio = _userBio.value,
+                    platform = _selectedPlatform.value,
+                    biography = _userBiography.value
+                )
+            ) {
+                is BackendResult.Success -> {
+                    _auditResult.value = result.data
+                    lastSuccessfulAuditSnapshot = currentSnapshot
+                    _auditError.value = null
+                    _analysisStep.value = "Scan complete! Edit your pictures below or submit directly to your profile."
+                }
+                is BackendResult.Error -> {
+                    _auditResult.value = null
+                    lastSuccessfulAuditSnapshot = null
+                    _auditError.value = result.userMessage
+                    _analysisStep.value = "Unable to complete profile audit."
+                }
+            }
+        } finally {
+            _isAnalyzing.value = false
+        }
     }
 
     suspend fun generateBioRewrites(bioText: String = _userBio.value) {
         if (bioText.isNotBlank()) {
             _userBio.value = bioText
         }
-        val rewrites = geminiService.generateBioRewrites(
-            originalBio = _userBio.value,
-            platform = _selectedPlatform.value,
-            biography = _userBiography.value
-        )
-        _bioRewrites.value = rewrites
+        _isGeneratingBios.value = true
+        _bioRewriteError.value = null
+        try {
+            when (
+                val result = geminiService.generateBioRewritesResult(
+                    originalBio = _userBio.value,
+                    platform = _selectedPlatform.value,
+                    biography = _userBiography.value
+                )
+            ) {
+                is BackendResult.Success -> {
+                    _bioRewrites.value = result.data
+                    _bioRewriteError.value = null
+                }
+                is BackendResult.Error -> {
+                    _bioRewriteError.value = result.userMessage
+                }
+            }
+        } finally {
+            _isGeneratingBios.value = false
+        }
     }
 
     suspend fun generateHingePrompts() {
-        val prompts = geminiService.generateHingePrompts(
-            bioText = _userBio.value,
-            biography = _userBiography.value
-        )
-        _hingePrompts.value = prompts
+        _isGeneratingPrompts.value = true
+        _hingePromptsError.value = null
+        try {
+            when (
+                val result = geminiService.generateHingePromptsResult(
+                    bioText = _userBio.value,
+                    biography = _userBiography.value
+                )
+            ) {
+                is BackendResult.Success -> {
+                    _hingePrompts.value = result.data
+                    _hingePromptsError.value = null
+                }
+                is BackendResult.Error -> {
+                    _hingePromptsError.value = result.userMessage
+                }
+            }
+        } finally {
+            _isGeneratingPrompts.value = false
+        }
     }
 
-    suspend fun askCopilot(context: String, isReplyMode: Boolean) {
-        val replies = geminiService.generateCopilotResponses(context, isReplyMode)
-        _copilotReplies.value = replies
+    suspend fun askCopilot(context: String, isReplyMode: Boolean, tone: String? = null) {
+        _isCopilotLoading.value = true
+        _copilotError.value = null
+        try {
+            when (
+                val result = geminiService.generateCopilotResponsesResult(
+                    matchContext = context,
+                    isReplyMode = isReplyMode,
+                    tone = tone
+                )
+            ) {
+                is BackendResult.Success -> {
+                    _copilotReplies.value = result.data
+                    _copilotError.value = null
+                }
+                is BackendResult.Error -> {
+                    _copilotError.value = result.userMessage
+                }
+            }
+        } finally {
+            _isCopilotLoading.value = false
+        }
     }
 
     fun submitReport(targetType: String, contentSnippet: String, category: String) {
@@ -385,6 +560,8 @@ class ProfileRepository(
     fun deleteUserPhotos() {
         _userPhotos.value = emptyList()
         _auditResult.value = null
+        _auditError.value = null
+        lastSuccessfulAuditSnapshot = null
     }
 
     fun deleteEntireAccountAndData() {
@@ -394,9 +571,18 @@ class ProfileRepository(
         _userPhotos.value = emptyList()
         _userBio.value = ""
         _auditResult.value = null
+        _auditError.value = null
+        lastSuccessfulAuditSnapshot = null
+        _isAnalyzing.value = false
         _bioRewrites.value = emptyList()
+        _bioRewriteError.value = null
+        _isGeneratingBios.value = false
         _hingePrompts.value = emptyList()
+        _hingePromptsError.value = null
+        _isGeneratingPrompts.value = false
         _copilotReplies.value = emptyList()
+        _copilotError.value = null
+        _isCopilotLoading.value = false
         _reports.value = emptyList()
         _isPremiumUser.value = false
         _subscriptionTier.value = SubscriptionTier.FREE

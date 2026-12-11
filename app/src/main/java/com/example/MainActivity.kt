@@ -74,9 +74,16 @@ fun SuiterApp(
     val isAnalyzing by viewModel.isAnalyzing.collectAsStateWithLifecycle()
     val analysisStep by viewModel.analysisStep.collectAsStateWithLifecycle()
     val auditResult by viewModel.auditResult.collectAsStateWithLifecycle()
+    val auditError by viewModel.auditError.collectAsStateWithLifecycle()
     val bioRewrites by viewModel.bioRewrites.collectAsStateWithLifecycle()
+    val isGeneratingBios by viewModel.isGeneratingBios.collectAsStateWithLifecycle()
+    val bioRewriteError by viewModel.bioRewriteError.collectAsStateWithLifecycle()
     val hingePrompts by viewModel.hingePrompts.collectAsStateWithLifecycle()
+    val isGeneratingPrompts by viewModel.isGeneratingPrompts.collectAsStateWithLifecycle()
+    val hingePromptsError by viewModel.hingePromptsError.collectAsStateWithLifecycle()
     val copilotReplies by viewModel.copilotReplies.collectAsStateWithLifecycle()
+    val isCopilotLoading by viewModel.isCopilotLoading.collectAsStateWithLifecycle()
+    val copilotError by viewModel.copilotError.collectAsStateWithLifecycle()
     val isPremium by viewModel.isPremium.collectAsStateWithLifecycle()
     val reports by viewModel.reports.collectAsStateWithLifecycle()
     val userBiography by viewModel.userBiography.collectAsStateWithLifecycle()
@@ -88,6 +95,8 @@ fun SuiterApp(
     val copiedContentSnippet by viewModel.copiedContentSnippet.collectAsStateWithLifecycle()
     val copiedContentTitle by viewModel.copiedContentTitle.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val hasCompletedBiography by viewModel.hasCompletedBiography.collectAsStateWithLifecycle()
+    val onDeviceCoachTip by viewModel.onDeviceCoachTip.collectAsStateWithLifecycle()
 
     // BackHandler for sub-screens
     if (screenState != ScreenState.ONBOARDING && screenState != ScreenState.PHOTO_UPLOAD) {
@@ -120,6 +129,8 @@ fun SuiterApp(
                 photos = userPhotos,
                 bio = userBio,
                 biography = userBiography,
+                isPremium = isPremium,
+                isProfileSetupComplete = hasCompletedBiography,
                 onPhotosSelected = { uris ->
                     viewModel.addPhotos(uris)
                 },
@@ -138,6 +149,9 @@ fun SuiterApp(
                 onStartAnalysis = {
                     viewModel.startProfileAnalysis()
                 },
+                onOpenPaywall = {
+                    viewModel.navigateTo(ScreenState.PAYWALL)
+                },
                 onOpenSettings = {
                     viewModel.navigateTo(ScreenState.SETTINGS)
                 },
@@ -155,6 +169,15 @@ fun SuiterApp(
                 currentStepText = analysisStep,
                 photos = userPhotos,
                 isAnalyzing = isAnalyzing,
+                hasAuditResult = auditResult != null,
+                auditError = auditError,
+                isPremium = isPremium,
+                onOpenPaywall = {
+                    viewModel.navigateTo(ScreenState.PAYWALL)
+                },
+                onRetryAudit = {
+                    viewModel.retryProfileAudit()
+                },
                 onUpdatePhotoEdits = { photoId, edits ->
                     viewModel.updatePhotoEdits(photoId, edits)
                 },
@@ -171,11 +194,13 @@ fun SuiterApp(
         }
 
         ScreenState.SCORE_REVEAL -> {
-            auditResult?.let { result ->
+            val result = auditResult
+            if (result != null) {
                 ScoreRevealScreen(
                     audit = result,
                     photos = userPhotos,
                     isPremium = isPremium,
+                    onDeviceCoachTip = onDeviceCoachTip,
                     onOpenPaywall = {
                         viewModel.navigateTo(ScreenState.PAYWALL)
                     },
@@ -198,9 +223,10 @@ fun SuiterApp(
                         viewModel.navigateTo(ScreenState.PHOTO_UPLOAD)
                     }
                 )
-            } ?: run {
-                // Fallback to upload if no audit yet
-                viewModel.navigateTo(ScreenState.PHOTO_UPLOAD)
+            } else {
+                LaunchedEffect(Unit) {
+                    viewModel.navigateTo(ScreenState.PHOTO_UPLOAD)
+                }
             }
         }
 
@@ -212,6 +238,10 @@ fun SuiterApp(
                 hingePrompts = hingePrompts,
                 biography = userBiography,
                 isPremium = isPremium,
+                isGeneratingBios = isGeneratingBios,
+                bioRewriteError = bioRewriteError,
+                isGeneratingPrompts = isGeneratingPrompts,
+                hingePromptsError = hingePromptsError,
                 onOpenPaywall = { viewModel.navigateTo(ScreenState.PAYWALL) },
                 onGenerateRewrites = { viewModel.generateBioRewrites() },
                 onGeneratePrompts = { viewModel.generateHingePrompts() },
@@ -232,9 +262,11 @@ fun SuiterApp(
             CopilotScreen(
                 replies = copilotReplies,
                 isPremium = isPremium,
+                isLoading = isCopilotLoading,
+                copilotError = copilotError,
                 onOpenPaywall = { viewModel.navigateTo(ScreenState.PAYWALL) },
-                onAskCopilot = { context, isReply ->
-                    viewModel.askCopilot(context, isReply)
+                onAskCopilot = { context, isReply, tone ->
+                    viewModel.askCopilot(context, isReply, tone)
                 },
                 onCopyOutput = { text, title ->
                     viewModel.triggerProfileCreationModal(text, title)
@@ -252,8 +284,8 @@ fun SuiterApp(
                 onPurchaseCompleted = {
                     viewModel.onSubscriptionPurchased(context)
                 },
-                onRestorePurchases = {
-                    viewModel.onSubscriptionPurchased(context)
+                onRestorePurchases = { hasActiveEntitlement ->
+                    viewModel.onRestorePurchasesResult(context, hasActiveEntitlement)
                 },
                 onClose = {
                     viewModel.navigateBack()
@@ -294,6 +326,8 @@ fun SuiterApp(
                 currentGender = userGender,
                 currentPreference = userPreference,
                 currentPlatform = selectedPlatform,
+                isProfileSetupComplete = hasCompletedBiography,
+                onCompleteProfileSetup = { viewModel.openBiographyDialog() },
                 onGenderSelected = { viewModel.setUserGender(it) },
                 onPreferenceSelected = { viewModel.setUserPreference(it) },
                 onPlatformSelected = { viewModel.setPlatform(it) },

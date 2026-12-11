@@ -121,7 +121,7 @@ fun OnboardingScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     Text(
-                        text = "Elevate Your Dating Profile",
+                        text = "Feel Confident With Online Dating",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -130,7 +130,7 @@ fun OnboardingScreen(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "AI-powered photo audits, optimal lead-photo selection, and magnetic bio rewrites built to get you noticed on Hinge, Tinder, and Bumble.",
+                        text = "You don't need to guess what works. Set up your profile at your own pace, test up to 3 photos with 1 free studio edit, and preview top dating apps before activating your direct links.",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -531,16 +531,16 @@ fun OnboardingScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Compatible Apps for You",
+                                    text = "Preview Compatible Dating Sites",
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 14.sp,
                                     color = RosePrimary
                                 )
                                 Text(
-                                    text = "Top matches: $topAppNames",
-                                    fontSize = 12.sp,
+                                    text = "Includes $topAppNames + 20+ more • Links activate after profile setup",
+                                    fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1
+                                    maxLines = 2
                                 )
                             }
                             Icon(

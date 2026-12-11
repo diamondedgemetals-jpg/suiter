@@ -15,6 +15,9 @@
 .cxx
 local.properties
 .env
+backend/.env
+backend/build/
+backend/.gradle/
 debug.keystore
 credentials.sh
 service-account*.json

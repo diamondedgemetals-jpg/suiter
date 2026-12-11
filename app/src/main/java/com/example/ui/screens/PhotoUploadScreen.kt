@@ -54,16 +54,20 @@ fun PhotoUploadScreen(
     photos: List<UserPhoto>,
     bio: String,
     biography: UserBiography = UserBiography(),
+    isPremium: Boolean = false,
+    isProfileSetupComplete: Boolean = biography.isCompleted,
     onPhotosSelected: (List<String>) -> Unit,
     onPhotoRemoved: (String) -> Unit,
     onUpdatePhotoEdits: (String, com.example.data.model.PhotoEdits) -> Unit = { _, _ -> },
     onApplyEditsToAll: (com.example.data.model.PhotoEdits) -> Unit = {},
     onBioChanged: (String) -> Unit,
     onStartAnalysis: () -> Unit,
+    onOpenPaywall: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenCompatibleApps: () -> Unit = {},
     onOpenBiography: () -> Unit = {}
 ) {
+    val maxAllowedPhotos = if (isPremium) 6 else 3
     var showSourceDialog by remember { mutableStateOf(false) }
     var showLibraryDialog by remember { mutableStateOf(false) }
     var showUrlInputDialog by remember { mutableStateOf(false) }
@@ -190,62 +194,110 @@ fun PhotoUploadScreen(
         ) {
             Spacer(modifier = Modifier.height(4.dp))
 
-            // Emulator Friendly Notice & 1-Tap Load Banner
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+            // Emulator Friendly Notice & 1-Tap Load Banner (Debug builds only — keeps production uncluttered)
+            if (com.example.BuildConfig.DEBUG) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Default.SmartDisplay,
+                                    contentDescription = null,
+                                    tint = RosePrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Emulator Test Mode",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = RosePrimary
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    val full6Set = curatedTestPhotos.take(maxAllowedPhotos).map { it.url }
+                                    editorInitialIndex = 0
+                                    onPhotosSelected(full6Set)
+                                    showPhotoEditorOverlay = true
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = RosePrimary),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.height(32.dp).testTag("quick_load_6_photos_button")
+                            ) {
+                                Icon(imageVector = Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("1-Tap ${maxAllowedPhotos} Photos", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Debug build helper: tap to load sample dating profile photos.",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            // Streamlined Profile Setup Prompt Banner (when profile is not yet set up)
+            if (!isProfileSetupComplete) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onOpenBiography() }
+                        .testTag("complete_profile_banner"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = RosePrimary.copy(alpha = 0.08f)),
+                    border = CardDefaults.outlinedCardBorder()
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Default.SmartDisplay,
-                                contentDescription = null,
-                                tint = RosePrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.FavoriteBorder,
+                            contentDescription = null,
+                            tint = RosePrimary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Emulator Test Mode",
+                                text = "Step 1: Set Up Your Profile",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = RosePrimary
                             )
+                            Text(
+                                text = "Share your vibe & interests to unlock direct dating-site Play Store links and personalized tips.",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 15.sp
+                            )
                         }
-
-                        Button(
-                            onClick = {
-                                val full6Set = curatedTestPhotos.take(6).map { it.url }
-                                editorInitialIndex = 0
-                                onPhotosSelected(full6Set)
-                                showPhotoEditorOverlay = true
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = RosePrimary),
-                            shape = RoundedCornerShape(8.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(32.dp).testTag("quick_load_6_photos_button")
-                        ) {
-                            Icon(imageVector = Icons.Default.Bolt, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("1-Tap 6 Photos", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Set up profile",
+                            tint = RosePrimary
+                        )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Testing on an emulator? Tap '1-Tap 6 Photos' or open the Test Gallery to select realistic dating profile photos instantly.",
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 15.sp
-                    )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
             }
-
-            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -253,16 +305,20 @@ fun PhotoUploadScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Upload Profile Photos (${photos.size}/6)",
+                    text = "Your Photo Lineup (${photos.size}/$maxAllowedPhotos)",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
-                AiLabelBadge(label = "Gemini Vision Audit")
+                AiLabelBadge(label = if (isPremium) "Pro 6-Photo Lineup" else "Free: 3 Photos + 1 Edit")
             }
 
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Upload a dating profile photo from your device or add up to 6 photos for full analysis & pre-submit retouching.",
+                text = if (isPremium) {
+                    "Add up to 6 photos for your full lineup, unlimited studio retouches, and complete Dating Counselor guidance."
+                } else {
+                    "Start comfortably with up to 3 photos and 1 free studio edit. Upgrade or add a 30-day Boost top-up anytime for all 6 slots and full counselor guidance."
+                },
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -387,6 +443,44 @@ fun PhotoUploadScreen(
                                 )
                             }
                         }
+                    } else if (index >= maxAllowedPhotos) {
+                        // Locked slot 4..6 on free plan -> invite subscription or top-up for full photo lineup
+                        Box(
+                            modifier = Modifier
+                                .aspectRatio(0.85f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+                                .border(1.dp, RosePrimary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                                .clickable { onOpenPaywall() }
+                                .testTag("locked_photo_slot_$index"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = "Unlock full lineup",
+                                    tint = RosePrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Full Lineup",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = RosePrimary,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Pro / Top-Up",
+                                    fontSize = 9.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                     } else {
                         // Empty slot
                         Box(
@@ -423,7 +517,7 @@ fun PhotoUploadScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Secondary Action Row: Local File Browser, Source Options Dialog, Test Gallery
+            // Secondary Action Row: Local File Browser, Sources (and Test Gallery in Debug only)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -441,30 +535,45 @@ fun PhotoUploadScreen(
                     Text("Local Files", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
 
-                OutlinedButton(
-                    onClick = { showSourceDialog = true },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .testTag("add_photos_main_button"),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Sources", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
+                if (com.example.BuildConfig.DEBUG) {
+                    OutlinedButton(
+                        onClick = { showSourceDialog = true },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .testTag("add_photos_main_button"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Sources", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
 
-                OutlinedButton(
-                    onClick = { showLibraryDialog = true },
-                    modifier = Modifier
-                        .weight(1.1f)
-                        .height(44.dp)
-                        .testTag("open_test_gallery_button"),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Test Gallery", fontSize = 12.sp)
+                    OutlinedButton(
+                        onClick = { showLibraryDialog = true },
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .height(44.dp)
+                            .testTag("open_test_gallery_button"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Test Gallery", fontSize = 12.sp)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onOpenCompatibleApps,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .testTag("preview_dating_sites_button"),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Explore, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Dating Sites", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
@@ -847,6 +956,11 @@ fun PhotoUploadScreen(
         com.example.ui.components.PhotoEditorOverlay(
             photos = photos,
             initialPhotoIndex = editorInitialIndex,
+            isPremium = isPremium,
+            onOpenPaywall = {
+                showPhotoEditorOverlay = false
+                onOpenPaywall()
+            },
             onUpdatePhotoEdits = onUpdatePhotoEdits,
             onApplyEditsToAll = onApplyEditsToAll,
             onDismiss = { showPhotoEditorOverlay = false },

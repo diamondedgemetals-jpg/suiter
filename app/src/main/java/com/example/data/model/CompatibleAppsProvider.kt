@@ -15,6 +15,226 @@ object CompatibleAppsProvider {
         }
     }
 
+    /**
+     * Full verified Google Play Store dating platform directory (deduplicated by Play Store package).
+     * Combines preference-tailored platforms with widely used dating networks so users can preview
+     * all supported destinations before unlocking one-click Play Store links upon profile completion.
+     */
+    fun getAllCompatibleAppsDirectory(
+        gender: UserGender = UserGender.MAN,
+        interestedIn: InterestedIn = InterestedIn.WOMEN
+    ): List<CompatibleApp> {
+        val tailored = getCompatibleApps(gender, interestedIn)
+        val combined = tailored +
+            getMenSeekingWomenApps() +
+            getWomenSeekingMenApps() +
+            getMenSeekingMenApps() +
+            getWomenSeekingWomenApps() +
+            getInclusiveApps() +
+            getExtendedPlayStoreDirectory()
+        return combined.distinctBy { it.playStorePackage }
+    }
+
+    private fun getExtendedPlayStoreDirectory(): List<CompatibleApp> {
+        return listOf(
+            CompatibleApp(
+                id = "okcupid",
+                name = "OkCupid",
+                badge = "Values & Compatibility",
+                matchScore = "92% Match",
+                audience = "All Orientations",
+                description = "Question-based compatibility matching with inclusive identity and relationship filters.",
+                coachStrategy = "Coach Strategy: Answer 15-20 meaningful match questions and highlight your weekend passions to attract high-compatibility conversations.",
+                keyFeatures = listOf("Compatibility % questions", "Inclusive orientation tags", "Intros before matching"),
+                playStorePackage = "com.okcupid.okcupid",
+                ratingScore = "4.1★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "match",
+                name = "Match",
+                badge = "Intentional Dating",
+                matchScore = "90% Match",
+                audience = "Serious Daters",
+                description = "Established relationship-focused dating platform with curated daily picks and guided profile prompts.",
+                coachStrategy = "Coach Strategy: Keep photos warm and natural, and describe what an ideal Sunday together looks like.",
+                keyFeatures = listOf("Curated daily matches", "Detailed lifestyle filters", "Verified member badges"),
+                playStorePackage = "com.match.android.matchpp",
+                ratingScore = "4.0★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "pof",
+                name = "Plenty of Fish (POF)",
+                badge = "Conversational & Casual",
+                matchScore = "87% Match",
+                audience = "Wide Local Pool",
+                description = "Large North American dating community focused on low-pressure chat starters and local discovery.",
+                coachStrategy = "Coach Strategy: Lead with an approachable smile and ask a light, fun question in your bio so replies come naturally.",
+                keyFeatures = listOf("Local discovery feed", "Low-pressure icebreakers", "Chemistry predictor"),
+                playStorePackage = "com.pof.android",
+                ratingScore = "4.1★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "eharmony",
+                name = "eharmony",
+                badge = "Long-Term Compatibility",
+                matchScore = "91% Match",
+                audience = "Marriage & Long-Term",
+                description = "Guided personality-driven matchmaking built for singles seeking committed long-term relationships.",
+                coachStrategy = "Coach Strategy: Showcase warmth, reliability, and clear life values in both your portraits and prompt answers.",
+                keyFeatures = listOf("Compatibility Quiz", "Structured icebreakers", "Relationship-first pool"),
+                playStorePackage = "com.eharmony",
+                ratingScore = "4.2★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "happn",
+                name = "happn",
+                badge = "Crossed Paths Locally",
+                matchScore = "89% Match",
+                audience = "Neighborhood & City",
+                description = "Discover people whose daily routes and favorite local neighborhoods overlap with yours.",
+                coachStrategy = "Coach Strategy: Mention your favorite neighborhood coffee spot or weekend walk to spark instant shared-city banter.",
+                keyFeatures = listOf("Crossed-paths discovery", "Local hangout spots", "Voice & Crush notes"),
+                playStorePackage = "com.ftw_and_co.happn",
+                ratingScore = "4.3★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "badoo",
+                name = "Badoo",
+                badge = "Verified Social Dating",
+                matchScore = "86% Match",
+                audience = "Global & Local",
+                description = "Friendly, photo-verified social dating app for meeting new people nearby with confidence.",
+                coachStrategy = "Coach Strategy: Complete photo verification right away and keep your lead photo bright and clutter-free.",
+                keyFeatures = listOf("Photo verification", "Nearby People discovery", "Video chat safety"),
+                playStorePackage = "com.badoo.mobile",
+                ratingScore = "4.3★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "chispa",
+                name = "Chispa",
+                badge = "Latino Singles",
+                matchScore = "91% Match",
+                audience = "Latino Community",
+                description = "Largest dating community built for Latino singles looking for culture, humor, and real connection.",
+                coachStrategy = "Coach Strategy: Share your favorite food, music, or family traditions—cultural warmth gets top replies.",
+                keyFeatures = listOf("Cultural affinity tags", "Bilingual-friendly profiles", "Quick swipe & chat"),
+                playStorePackage = "com.chispa.app",
+                ratingScore = "4.2★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "blk",
+                name = "BLK",
+                badge = "Black Singles",
+                matchScore = "91% Match",
+                audience = "Black Community",
+                description = "Vibrant dating and social community celebrating Black love, culture, and authentic connection.",
+                coachStrategy = "Coach Strategy: Show off your personality with a crisp daylight smile and a bold, playful bio prompt.",
+                keyFeatures = listOf("Community-first matching", "Selfie verification", "Profile prompts"),
+                playStorePackage = "com.blk.app",
+                ratingScore = "4.2★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "muzz",
+                name = "Muzz",
+                badge = "Muslim Singles",
+                matchScore = "92% Match",
+                audience = "Muslim Community",
+                description = "Respectful, privacy-conscious dating and marriage app for Muslim singles worldwide.",
+                coachStrategy = "Coach Strategy: Be clear about your intentions, lifestyle, and family values in a warm, welcoming tone.",
+                keyFeatures = listOf("Privacy photo controls", "Intent & faith filters", "Video & voice intros"),
+                playStorePackage = "com.muzzer.muzz",
+                ratingScore = "4.6★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "christianmingle",
+                name = "Christian Mingle",
+                badge = "Faith-Centered",
+                matchScore = "89% Match",
+                audience = "Christian Singles",
+                description = "Faith-centered dating community for Christian singles seeking shared values and meaningful partnership.",
+                coachStrategy = "Coach Strategy: Lead with a genuine outdoor portrait and share what community and kindness mean to you.",
+                keyFeatures = listOf("Faith & values filters", "Curated daily picks", "Verified profiles"),
+                playStorePackage = "com.spark.android.christianmingle",
+                ratingScore = "4.0★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "silversingles",
+                name = "SilverSingles",
+                badge = "50+ Mature Dating",
+                matchScore = "90% Match",
+                audience = "50+ Singles",
+                description = "Supportive, easy-to-use dating platform tailored for mature adults 50+ seeking companionship and romance.",
+                coachStrategy = "Coach Strategy: Use clear, recent daylight photos doing hobbies you love—warmth and authenticity win every time.",
+                keyFeatures = listOf("Personality-guided matches", "Simple clean interface", "Daily curated intros"),
+                playStorePackage = "com.silversingles.dating",
+                ratingScore = "4.1★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "kippo",
+                name = "Kippo",
+                badge = "Gamers & Fandoms",
+                matchScore = "88% Match",
+                audience = "Gamers & Creators",
+                description = "Creative card-based dating app for gamers, anime fans, and pop-culture enthusiasts.",
+                coachStrategy = "Coach Strategy: Highlight your favorite co-op games or creative hobbies as easy icebreakers.",
+                keyFeatures = listOf("Custom profile cards", "Gaming interest tags", "Shared fandom prompts"),
+                playStorePackage = "com.covalent.kippo",
+                ratingScore = "4.2★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "clover",
+                name = "Clover",
+                badge = "Mixers & Events",
+                matchScore = "86% Match",
+                audience = "Local Social Daters",
+                description = "Fast, friendly dating app combining on-demand mixers, interest groups, and date planning.",
+                coachStrategy = "Coach Strategy: Pair a confident lead portrait with specific weekend date ideas.",
+                keyFeatures = listOf("On-demand mixers", "Interest communities", "Date scheduling"),
+                playStorePackage = "co.clover.clover",
+                ratingScore = "4.1★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "stir",
+                name = "Stir",
+                badge = "Single Parents",
+                matchScore = "90% Match",
+                audience = "Single Parents",
+                description = "Dedicated dating platform built around the real schedules and priorities of single parents.",
+                coachStrategy = "Coach Strategy: Highlight your favorite kid-free evening activity and authentic warmth without rushing.",
+                keyFeatures = listOf("Schedule compatibility", "Supportive parent community", "Guided prompts"),
+                playStorePackage = "com.match.android.stir",
+                ratingScore = "4.2★",
+                associatedPlatform = DatingPlatform.ALL
+            ),
+            CompatibleApp(
+                id = "ourtime",
+                name = "OurTime",
+                badge = "50+ Community",
+                matchScore = "89% Match",
+                audience = "50+ Singles",
+                description = "Welcoming dating community for adults over 50 looking to share conversation, activities, and romance.",
+                coachStrategy = "Coach Strategy: Smile naturally in bright daylight and mention one hobby or travel spot you'd enjoy sharing.",
+                keyFeatures = listOf("50+ community focus", "Activity-based prompts", "Friendly messaging"),
+                playStorePackage = "com.peoplemedia.ourtime",
+                ratingScore = "4.1★",
+                associatedPlatform = DatingPlatform.ALL
+            )
+        )
+    }
+
     private fun getMenSeekingMenApps(): List<CompatibleApp> {
         return listOf(
             CompatibleApp(

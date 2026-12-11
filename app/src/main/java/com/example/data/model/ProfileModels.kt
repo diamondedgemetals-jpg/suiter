@@ -122,7 +122,9 @@ data class ProfileAuditResult(
     val freeInsight: String,
     val premiumLockedCount: Int = 4,
     val detailedPhotoAudits: List<PhotoAudit>,
-    val generatedAt: Long = System.currentTimeMillis()
+    val generatedAt: Long = System.currentTimeMillis(),
+    val visualAnalysisPerformed: Boolean = true,
+    val limitations: List<String> = emptyList()
 )
 
 data class BioRewrite(
@@ -193,7 +195,10 @@ data class CompatibleApp(
     val playStorePackage: String,
     val ratingScore: String = "4.5★",
     val associatedPlatform: DatingPlatform? = null
-)
+) {
+    val playStoreUrl: String
+        get() = "https://play.google.com/store/apps/details?id=$playStorePackage"
+}
 
 enum class DatingPlatform(val displayName: String, val tagline: String) {
     HINGE("Hinge", "Designed to be deleted"),

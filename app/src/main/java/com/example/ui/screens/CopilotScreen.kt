@@ -37,8 +37,10 @@ import com.example.ui.theme.RosePrimary
 fun CopilotScreen(
     replies: List<CopilotReply>,
     isPremium: Boolean = false,
+    isLoading: Boolean = false,
+    copilotError: String? = null,
     onOpenPaywall: () -> Unit = {},
-    onAskCopilot: (context: String, isReplyMode: Boolean) -> Unit,
+    onAskCopilot: (context: String, isReplyMode: Boolean, tone: String?) -> Unit,
     onCopyOutput: (text: String, title: String) -> Unit = { _, _ -> },
     onBack: () -> Unit,
     onReportSubmitted: (targetType: String, snippet: String, category: String) -> Unit
@@ -46,7 +48,8 @@ fun CopilotScreen(
     val context = LocalContext.current
     var isReplyMode by remember { mutableStateOf(false) } // false: Opener, true: What to say next
     var inputContext by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(false) }
+    var selectedToneVariable by remember { mutableStateOf("Flirtatious, and funny") }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     val openerQuickChips = listOf(
         "🐶 Bio: Loves dogs, hiking & cold brew",
@@ -150,7 +153,12 @@ fun CopilotScreen(
 
             OutlinedTextField(
                 value = inputContext,
-                onValueChange = { inputContext = it },
+                onValueChange = {
+                    inputContext = it
+                    if (validationError != null && it.isNotBlank()) {
+                        validationError = null
+                    }
+                },
                 placeholder = {
                     Text(
                         if (!isReplyMode)
@@ -160,6 +168,7 @@ fun CopilotScreen(
                         fontSize = 12.sp
                     )
                 },
+                isError = validationError != null,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("copilot_input_field"),
@@ -168,10 +177,20 @@ fun CopilotScreen(
                 maxLines = 4
             )
 
+            if (validationError != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = validationError!!,
+                    color = MaterialTheme.colorScheme.error,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.testTag("copilot_validation_error")
+                )
+            }
+
             Spacer(modifier = Modifier.height(8.dp))
 
             // Dating Vibe & Tone Variable Selector
-            var selectedToneVariable by remember { mutableStateOf("Flirtatious, and funny") }
             val toneVariables = listOf("Flirtatious, and funny", "Flirtatious", "Funny", "High Banter", "Smooth Closer")
 
             Text("Tone Variable:", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = RosePrimary)
@@ -195,10 +214,12 @@ fun CopilotScreen(
                 items(if (!isReplyMode) openerQuickChips else replyQuickChips) { chipText ->
                     SuggestionChip(
                         onClick = {
-                            inputContext = chipText.substringAfter(": ")
-                            isLoading = true
-                            onAskCopilot(inputContext, isReplyMode)
-                            isLoading = false
+                            val chipContext = chipText.substringAfter(": ").trim()
+                            inputContext = chipContext
+                            validationError = null
+                            if (!isLoading) {
+                                onAskCopilot(chipContext, isReplyMode, selectedToneVariable)
+                            }
                         },
                         label = { Text(chipText, fontSize = 11.sp) }
                     )
@@ -209,10 +230,19 @@ fun CopilotScreen(
 
             Button(
                 onClick = {
-                    isLoading = true
-                    onAskCopilot(inputContext, isReplyMode)
-                    isLoading = false
+                    val trimmed = inputContext.trim()
+                    if (trimmed.isEmpty()) {
+                        validationError = if (!isReplyMode) {
+                            "Paste a match's prompt, bio, or photo detail before generating openers."
+                        } else {
+                            "Paste their last message before generating replies."
+                        }
+                    } else {
+                        validationError = null
+                        onAskCopilot(trimmed, isReplyMode, selectedToneVariable)
+                    }
                 },
+                enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -223,7 +253,9 @@ fun CopilotScreen(
                 Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    if (!isReplyMode) "Generate Magnetic Openers" else "Coach My Next Move (Get The Date)",
+                    if (isLoading) "Generating Coach Replies..."
+                    else if (!isReplyMode) "Generate Magnetic Openers"
+                    else "Coach My Next Move (Get The Date)",
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp
                 )
@@ -234,6 +266,53 @@ fun CopilotScreen(
             if (isLoading) {
                 Box(modifier = Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = RosePrimary)
+                }
+            } else if (copilotError != null) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("copilot_error_card"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                    )
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Could Not Generate Replies",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = copilotError,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            lineHeight = 16.sp
+                        )
+                        if (inputContext.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = { onAskCopilot(inputContext.trim(), isReplyMode, selectedToneVariable) },
+                                colors = ButtonDefaults.buttonColors(containerColor = RosePrimary),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Retry", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             } else if (replies.isNotEmpty()) {
                 Row(

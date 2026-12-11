@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.*
 import com.example.data.repository.ProfileRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,13 +24,15 @@ enum class ScreenState {
 }
 
 class ProfileViewModel(
-    val repository: ProfileRepository = ProfileRepository()
+    val repository: ProfileRepository = ProfileRepository(),
+    private val onDeviceCoachPromptService: com.example.data.service.OnDeviceCoachPromptService = com.example.data.service.OnDeviceCoachPromptService()
 ) : ViewModel() {
 
     private val _screenState = MutableStateFlow(ScreenState.ONBOARDING)
     val screenState: StateFlow<ScreenState> = _screenState.asStateFlow()
 
     private val _screenBackStack = mutableListOf<ScreenState>()
+    private var auditJob: Job? = null
 
     val isAgeConfirmed = repository.isAgeConfirmed
     val isTermsAccepted = repository.isTermsAccepted
@@ -42,9 +45,16 @@ class ProfileViewModel(
     val isAnalyzing = repository.isAnalyzing
     val analysisStep = repository.analysisStep
     val auditResult = repository.auditResult
+    val auditError = repository.auditError
     val bioRewrites = repository.bioRewrites
+    val isGeneratingBios = repository.isGeneratingBios
+    val bioRewriteError = repository.bioRewriteError
     val hingePrompts = repository.hingePrompts
+    val isGeneratingPrompts = repository.isGeneratingPrompts
+    val hingePromptsError = repository.hingePromptsError
     val copilotReplies = repository.copilotReplies
+    val isCopilotLoading = repository.isCopilotLoading
+    val copilotError = repository.copilotError
     val isPremium = repository.isPremiumUser
     val subscriptionTier = repository.subscriptionTier
     val reports = repository.reports
@@ -82,6 +92,9 @@ class ProfileViewModel(
     private val _underAgeError = MutableStateFlow<String?>(null)
     val underAgeError: StateFlow<String?> = _underAgeError.asStateFlow()
 
+    private val _onDeviceCoachTip = MutableStateFlow<String?>(null)
+    val onDeviceCoachTip: StateFlow<String?> = _onDeviceCoachTip.asStateFlow()
+
     init {
         // Synchronize RevenueCat entitlement and subscription tier
         viewModelScope.launch {
@@ -98,10 +111,8 @@ class ProfileViewModel(
 
     fun initContext(context: android.content.Context) {
         repository.initContext(context)
-        // Check startup dialog flow: If user hasn't seen Rate Me dialog yet, show it on opening!
-        if (!repository.hasSeenRateMe.value) {
-            _showRateMeDialog.value = true
-        } else if (!repository.hasCompletedBiography.value) {
+        // Streamlined startup: only prompt for profile setup after onboarding consent, never block launch with a rating popup
+        if (isAgeConfirmed.value && isTermsAccepted.value && isDisclosureAccepted.value && !repository.hasCompletedBiography.value) {
             _showBiographyDialog.value = true
         }
     }
@@ -160,12 +171,16 @@ class ProfileViewModel(
         repository.removePhoto(id)
     }
 
-    fun updatePhotoEdits(photoId: String, edits: PhotoEdits) {
-        repository.updatePhotoEdits(photoId, edits)
+    fun maxAllowedPhotos(): Int = repository.maxAllowedPhotos()
+
+    fun canEditPhoto(photoId: String): Boolean = repository.canEditPhoto(photoId)
+
+    fun updatePhotoEdits(photoId: String, edits: PhotoEdits): Boolean {
+        return repository.updatePhotoEdits(photoId, edits)
     }
 
-    fun applyEditsToAllPhotos(edits: PhotoEdits) {
-        repository.applyEditsToAllPhotos(edits)
+    fun applyEditsToAllPhotos(edits: PhotoEdits): Boolean {
+        return repository.applyEditsToAllPhotos(edits)
     }
 
     fun updateBio(bio: String) {
@@ -174,16 +189,36 @@ class ProfileViewModel(
 
     fun startProfileAnalysis() {
         navigateTo(ScreenState.ANALYZING)
+        auditJob?.cancel()
+        auditJob = viewModelScope.launch {
+            repository.runProfileAudit()
+        }
         viewModelScope.launch {
+            val tip = onDeviceCoachPromptService.generateEncouragingTip(
+                platformName = selectedPlatform.value.displayName,
+                vibe = userBiography.value.datingVibe
+            )
+            if (tip != null) {
+                _onDeviceCoachTip.value = tip
+            }
+        }
+    }
+
+    fun retryProfileAudit() {
+        auditJob?.cancel()
+        auditJob = viewModelScope.launch {
             repository.runProfileAudit()
         }
     }
 
     fun submitPhotosToProfile() {
-        viewModelScope.launch {
+        auditJob?.cancel()
+        auditJob = viewModelScope.launch {
             repository.refreshAuditForEditedPhotos()
-            _screenBackStack.clear()
-            _screenState.value = ScreenState.SCORE_REVEAL
+            if (repository.auditResult.value != null && repository.auditError.value == null) {
+                _screenBackStack.clear()
+                _screenState.value = ScreenState.SCORE_REVEAL
+            }
         }
     }
 
@@ -199,9 +234,9 @@ class ProfileViewModel(
         }
     }
 
-    fun askCopilot(context: String, isReplyMode: Boolean) {
+    fun askCopilot(context: String, isReplyMode: Boolean, tone: String? = null) {
         viewModelScope.launch {
-            repository.askCopilot(context, isReplyMode)
+            repository.askCopilot(context, isReplyMode, tone)
         }
     }
 
@@ -224,7 +259,9 @@ class ProfileViewModel(
         private set
 
     fun onSubscriptionPurchased(context: android.content.Context) {
-        setPremium(true)
+        val activeTier = com.example.data.service.RevenueCatService.currentTier.value
+            .takeIf { it != SubscriptionTier.FREE } ?: SubscriptionTier.MONTHLY
+        repository.setSubscriptionTier(activeTier)
         val bio = userBiography.value
         val isProfileFilled = bio.isCompleted || (bio.jobTitle.isNotBlank() || bio.hobbies.isNotBlank() || bio.datingGoals.isNotBlank())
 
@@ -241,6 +278,14 @@ class ProfileViewModel(
         }
     }
 
+    fun onRestorePurchasesResult(context: android.content.Context, hasActiveEntitlement: Boolean) {
+        if (hasActiveEntitlement) {
+            onSubscriptionPurchased(context)
+        } else {
+            repository.setSubscriptionTier(SubscriptionTier.FREE)
+        }
+    }
+
     fun openAiDirectAppDialog() {
         val recommendation = repository.getRecommendedDatingSite()
         _recommendedApp.value = recommendation
@@ -248,6 +293,8 @@ class ProfileViewModel(
     }
 
     fun deletePhotos() {
+        auditJob?.cancel()
+        auditJob = null
         repository.deleteUserPhotos()
         _screenBackStack.clear()
         _screenState.value = ScreenState.PHOTO_UPLOAD
@@ -306,11 +353,19 @@ class ProfileViewModel(
     }
 
     fun deleteEntireAccount() {
+        auditJob?.cancel()
+        auditJob = null
         repository.deleteEntireAccountAndData()
         _screenBackStack.clear()
         _screenState.value = ScreenState.ONBOARDING
         _showRateMeDialog.value = false
         _showBiographyDialog.value = false
         _showProfileCreationModal.value = false
+        _onDeviceCoachTip.value = null
+    }
+
+    override fun onCleared() {
+        onDeviceCoachPromptService.close()
+        super.onCleared()
     }
 }

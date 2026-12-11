@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: suiter-backend
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GEMINI_TIMEOUT_MS
+        value: "35000"
+      - key: AUTH_MODE
+        value: none
+      - key: API_SHARED_TOKEN
+        sync: false
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "20"
+      - key: RATE_LIMIT_DAILY_MAX
+        value: "200"
+      - key: TRUST_PROXY_HEADERS
+        value: "true"

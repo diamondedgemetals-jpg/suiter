@@ -275,44 +275,46 @@ fun SettingsComplianceScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    if (com.example.BuildConfig.DEBUG) {
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                    Text("Switch Subscription Tier (Preview & Testing):", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(6.dp))
+                        Text("Switch Subscription Tier (Debug Preview):", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(modifier = Modifier.height(6.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        com.example.data.model.SubscriptionTier.values().forEach { tier ->
-                            val isSelected = currentTier == tier
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    val isSubscribed = tier != com.example.data.model.SubscriptionTier.FREE
-                                    if (tier == com.example.data.model.SubscriptionTier.PROFILE_BOOST) {
-                                        com.example.data.service.RevenueCatService.activateProfileBoost30Days(context)
-                                    } else {
-                                        com.example.data.service.RevenueCatService.toggleProSimulated(isSubscribed, tier)
-                                    }
-                                    onTogglePremium(isSubscribed)
-                                    Toast.makeText(context, "${tier.title} activated", Toast.LENGTH_SHORT).show()
-                                },
-                                label = {
-                                    Text(
-                                        text = when (tier) {
-                                            com.example.data.model.SubscriptionTier.FREE -> "Basic"
-                                            com.example.data.model.SubscriptionTier.PROFILE_BOOST -> "Boost"
-                                            com.example.data.model.SubscriptionTier.WEEKLY -> "Weekly"
-                                            com.example.data.model.SubscriptionTier.MONTHLY -> "Monthly"
-                                            com.example.data.model.SubscriptionTier.ANNUAL -> "Annual"
-                                        },
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                    )
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            com.example.data.model.SubscriptionTier.values().forEach { tier ->
+                                val isSelected = currentTier == tier
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        val isSubscribed = tier != com.example.data.model.SubscriptionTier.FREE
+                                        if (tier == com.example.data.model.SubscriptionTier.PROFILE_BOOST) {
+                                            com.example.data.service.RevenueCatService.activateProfileBoost30Days(context)
+                                        } else {
+                                            com.example.data.service.RevenueCatService.toggleProSimulated(isSubscribed, tier)
+                                        }
+                                        onTogglePremium(isSubscribed)
+                                        Toast.makeText(context, "${tier.title} activated", Toast.LENGTH_SHORT).show()
+                                    },
+                                    label = {
+                                        Text(
+                                            text = when (tier) {
+                                                com.example.data.model.SubscriptionTier.FREE -> "Basic"
+                                                com.example.data.model.SubscriptionTier.PROFILE_BOOST -> "Boost"
+                                                com.example.data.model.SubscriptionTier.WEEKLY -> "Weekly"
+                                                com.example.data.model.SubscriptionTier.MONTHLY -> "Monthly"
+                                                com.example.data.model.SubscriptionTier.ANNUAL -> "Annual"
+                                            },
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
 
