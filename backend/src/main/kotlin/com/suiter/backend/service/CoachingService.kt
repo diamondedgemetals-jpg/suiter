@@ -1,11 +1,14 @@
 package com.suiter.backend.service
 
 import com.suiter.backend.errors.ProviderBadResponseException
+import com.suiter.backend.errors.ValidationException
 import com.suiter.backend.gemini.AiTextClient
 import com.suiter.backend.gemini.GeminiImageInput
 import com.suiter.backend.models.*
 import com.suiter.backend.security.SafetyGuardrail
+import com.suiter.backend.validation.ParsedPhotoEditRequest
 import com.suiter.backend.validation.ParsedProfileAnalyzeRequest
+import java.util.Base64
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -26,7 +29,11 @@ class CoachingService(
         val hasPartialMissingImages = hasAnyImages && request.metadata.photoSlots.any { !it.hasImageAttachment }
 
         val systemPrompt = """
-            You are Suiter's senior dating profile coach. Provide candid, actionable, respectful coaching tailored to ${request.platform.displayName}.
+            You are Suiter's real-world dating coach for ${request.platform.displayName}.
+            Give honest, practical, direct, candid feedback, opinions, and recommendations based on what actually works to get real dates.
+            No lies, no fluff, no empty flattery, and no exaggerated claims about match rates.
+            Tell it straight about realistic likelihood, effort required, and concrete next best actions.
+            If you are unsure or lack visual/profile context, explicitly say so in limitations/honestCritique and explain what specific photo or detail would change your answer.
             Respond ONLY with valid JSON matching the provided schema.
             Never fabricate visual observations for photos where image bytes are not attached.
             Keep all scores integers from 0 to 100.
@@ -89,9 +96,11 @@ class CoachingService(
         platform: DatingPlatformDto
     ): BioRewritesResponseDto {
         val systemPrompt = """
-            You are Suiter's senior dating profile copywriter. Write 4 to 5 distinct, high-converting dating bio rewrites tailored to ${platform.displayName}.
+            You are Suiter's candid real-world dating coach and profile copywriter for ${platform.displayName}.
+            Write 4 to 5 distinct, practical dating bio rewrites that actually earn replies and dates — no clichés, no fluff, and no exaggerated promises.
+            In whyItWorks, be direct and realistic about why it works, what kind of match it attracts, and what detail would make it even stronger if the user's input was thin.
             Respond ONLY with valid JSON matching the schema.
-            Each rewrite should have a unique id (e.g. "bio-1", "bio-2"), distinct tone, targetApp="${platform.displayName}", concise bioText, and whyItWorks explanation.
+            Each rewrite should have a unique id (e.g. "bio-1", "bio-2"), distinct tone, targetApp="${platform.displayName}", concise bioText, and candid whyItWorks explanation.
         """.trimIndent()
 
         val userPrompt = buildString {
@@ -135,7 +144,8 @@ class CoachingService(
 
     suspend fun generateHingePrompts(request: HingePromptsRequestDto): HingePromptsResponseDto {
         val systemPrompt = """
-            You are Suiter's Hinge prompt strategist. Generate 3 to 4 creative, conversational Hinge prompt pairs that invite easy replies.
+            You are Suiter's candid Hinge prompt strategist. Generate 3 to 4 direct, conversational Hinge prompt pairs that give matches an easy, specific hook to reply to.
+            No filler, no generic clichés, and no exaggerated claims. Focus on practical dating outcomes.
             Respond ONLY with valid JSON matching the schema.
         """.trimIndent()
 
@@ -188,7 +198,9 @@ class CoachingService(
         }
 
         val systemPrompt = """
-            You are Suiter's Dating Copilot. Generate 3 to 4 respectful, witty, high-conversion message options for $modeLabel.
+            You are Suiter's candid, real-world Dating Copilot for $modeLabel.
+            Generate 3 to 4 practical, direct, respectful message options that move toward an actual date.
+            No fluff, no cheesy pickup lines, no exaggerated claims. In each reason field, give an honest take on likelihood, effort, and the next best move (and if the match context is too vague to be sure, say what missing context would change the recommendation).
             Respond ONLY with valid JSON matching the schema.
             Keep messages playful, consensual, and free of harassment or explicit content.
         """.trimIndent()
@@ -232,6 +244,61 @@ class CoachingService(
         }
 
         return CopilotRepliesResponseDto(replies = normalized)
+    }
+
+    suspend fun editPhoto(request: ParsedPhotoEditRequest): PhotoEditResponseDto {
+        val presetKey = request.metadata.preset.trim().uppercase().ifEmpty { "STUDIO_ENHANCE" }
+        val customPrompt = request.metadata.customPrompt.trim()
+
+        if (customPrompt.isNotEmpty() && SafetyGuardrail.checkCopilotContext(customPrompt) != null) {
+            throw ValidationException("Photo edit prompt violates safety guidelines. Keep edits focused on lighting, framing, color, or background.")
+        }
+
+        val (presetDirective, summaryLabel) = when (presetKey) {
+            "GOLDEN_HOUR" ->
+                "Apply warm, natural golden-hour sunlight across the scene with soft catchlights in the eyes and balanced shadows." to
+                    "AI Golden Hour Lighting"
+            "DSLR_BOKEH" ->
+                "Give the photo a crisp 85mm DSLR portrait look with subtle, realistic background bokeh depth-of-field while keeping the subject razor sharp." to
+                    "AI DSLR Portrait Bokeh"
+            "CLEAN_BACKGROUND" ->
+                "Clean up distracting clutter, stray objects, or messy background elements behind the subject while keeping the setting natural and believable." to
+                    "AI Clean Background"
+            "EDITORIAL_CRISP" ->
+                "Apply balanced editorial color grading, gentle exposure lift, natural skin-tone balance, and crisp micro-contrast suitable for a lead dating profile photo." to
+                    "AI Editorial Color Grade"
+            "CUSTOM" ->
+                (customPrompt.ifEmpty { "Enhance lighting, color balance, and clarity naturally." }) to
+                    "AI Custom Studio Edit"
+            else ->
+                "Subtly enhance lighting, exposure, natural skin warmth, and background clarity so this looks like a candid, well-lit portrait." to
+                    "AI Studio Enhance"
+        }
+
+        val instruction = buildString {
+            append("You are an authentic dating-profile photo editor. ")
+            append("STRICT RULE: Preserve the person's exact face, facial structure, identity, hair, expression, and body — never fabricate features or make them look artificial or unrecognizable. ")
+            append(presetDirective)
+            if (presetKey != "CUSTOM" && customPrompt.isNotEmpty()) {
+                append(" Additional user direction: ")
+                append(customPrompt)
+            }
+            append(" Output a clean, photorealistic edited portrait with no watermarks or text.")
+        }
+
+        val result = aiClient.editPhoto(
+            image = GeminiImageInput(mimeType = request.photo.mimeType, bytes = request.photo.bytes),
+            instruction = instruction,
+            previousInteractionId = request.metadata.previousInteractionId
+        )
+
+        return PhotoEditResponseDto(
+            imageBase64 = Base64.getEncoder().encodeToString(result.bytes),
+            mimeType = result.mimeType,
+            interactionId = result.interactionId,
+            appliedSummary = summaryLabel,
+            modelUsed = result.modelUsed
+        )
     }
 
     private fun normalizeProfileAnalyzeResponse(

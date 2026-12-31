@@ -10,9 +10,11 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-helium
+      - key: GEMINI_IMAGE_MODEL
+        value: gemini-nano-banana-2.1
       - key: GEMINI_TIMEOUT_MS
-        value: "35000"
+        value: "45000"
       - key: AUTH_MODE
         value: none
       - key: API_SHARED_TOKEN

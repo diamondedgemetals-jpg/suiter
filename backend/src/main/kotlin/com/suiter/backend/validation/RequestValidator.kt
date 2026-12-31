@@ -33,6 +33,11 @@ data class ParsedProfileAnalyzeRequest(
     val attachedPhotos: List<UploadedPhoto>
 )
 
+data class ParsedPhotoEditRequest(
+    val metadata: PhotoEditMetadataDto,
+    val photo: UploadedPhoto
+)
+
 object RequestValidator {
     const val MAX_JSON_BYTES: Long = 65_536L
     const val MAX_METADATA_PART_BYTES: Long = 65_536L
@@ -245,6 +250,147 @@ object RequestValidator {
             metadata = metadata,
             platform = platform,
             attachedPhotos = validatedPhotos
+        )
+    }
+
+    suspend fun receiveBoundedPhotoEditMultipart(call: ApplicationCall): ParsedPhotoEditRequest {
+        val contentType = call.request.contentType()
+        if (!contentType.match(ContentType.MultiPart.FormData)) {
+            throw UnsupportedMediaTypeException("Content-Type must be multipart/form-data.")
+        }
+
+        val contentLength = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
+        val maxSingleEditTotal = MAX_PHOTO_BYTES + MAX_METADATA_PART_BYTES + 65_536L
+        if (contentLength != null && contentLength > maxSingleEditTotal) {
+            throw PayloadTooLargeException("Photo edit upload exceeds 2 MB photo limit.")
+        }
+
+        var metadataJson: String? = null
+        var photoBytes: ByteArray? = null
+        var totalBytesRead = 0L
+
+        val multipart: MultiPartData = call.receiveMultipart(formFieldLimit = MAX_PHOTO_BYTES)
+        try {
+            multipart.forEachPart { part ->
+                try {
+                    when (part) {
+                        is PartData.FormItem -> {
+                            val bytes = part.value.toByteArray(StandardCharsets.UTF_8)
+                            totalBytesRead += bytes.size
+                            if (totalBytesRead > maxSingleEditTotal) {
+                                throw PayloadTooLargeException("Photo edit upload exceeds size limit.")
+                            }
+                            if (part.name == "metadata") {
+                                if (bytes.size > MAX_METADATA_PART_BYTES) {
+                                    throw PayloadTooLargeException("metadata part exceeds 64 KB limit.")
+                                }
+                                if (metadataJson != null) {
+                                    throw ValidationException("Duplicate metadata part is not allowed.")
+                                }
+                                metadataJson = part.value
+                            }
+                        }
+                        is PartData.FileItem -> {
+                            when (part.name) {
+                                "metadata" -> {
+                                    if (metadataJson != null) {
+                                        throw ValidationException("Duplicate metadata part is not allowed.")
+                                    }
+                                    val bytes = readPartWithLimits(
+                                        channel = part.provider(),
+                                        partMaxBytes = MAX_METADATA_PART_BYTES,
+                                        remainingTotalBytes = maxSingleEditTotal - totalBytesRead,
+                                        partLimitMsg = "metadata part exceeds 64 KB limit.",
+                                        totalLimitMsg = "Photo edit upload exceeds size limit."
+                                    )
+                                    totalBytesRead += bytes.size
+                                    metadataJson = bytes.toString(StandardCharsets.UTF_8)
+                                }
+                                "photo" -> {
+                                    if (photoBytes != null) {
+                                        throw ValidationException("Only one 'photo' file part may be uploaded.")
+                                    }
+                                    val declaredMime = part.contentType?.withoutParameters()?.toString()?.lowercase()
+                                    if (declaredMime != null && declaredMime !in allowedImageContentTypes) {
+                                        throw UnsupportedMediaTypeException(
+                                            "Unsupported photo Content-Type '$declaredMime'. Allowed: image/jpeg, image/png, image/webp."
+                                        )
+                                    }
+                                    val bytes = readPartWithLimits(
+                                        channel = part.provider(),
+                                        partMaxBytes = MAX_PHOTO_BYTES,
+                                        remainingTotalBytes = maxSingleEditTotal - totalBytesRead,
+                                        partLimitMsg = "Photo must be at most 2 MB.",
+                                        totalLimitMsg = "Photo edit upload exceeds size limit."
+                                    )
+                                    totalBytesRead += bytes.size
+                                    photoBytes = bytes
+                                }
+                                else -> {
+                                    val bytes = readPartWithLimits(
+                                        channel = part.provider(),
+                                        partMaxBytes = MAX_METADATA_PART_BYTES,
+                                        remainingTotalBytes = maxSingleEditTotal - totalBytesRead,
+                                        partLimitMsg = "Unknown multipart part exceeds size limit.",
+                                        totalLimitMsg = "Photo edit upload exceeds size limit."
+                                    )
+                                    totalBytesRead += bytes.size
+                                }
+                            }
+                        }
+                        else -> Unit
+                    }
+                } finally {
+                    part.dispose()
+                }
+            }
+        } catch (e: PayloadTooLargeException) {
+            throw e
+        } catch (e: UnsupportedMediaTypeException) {
+            throw e
+        } catch (e: ValidationException) {
+            throw e
+        } catch (e: IOException) {
+            val msg = e.message.orEmpty().lowercase()
+            if (msg.contains("limit") || msg.contains("size") || msg.contains("too long") || msg.contains("exceeded")) {
+                throw PayloadTooLargeException("Multipart part exceeds allowed size limit.")
+            }
+            throw ValidationException("Malformed multipart/form-data payload.")
+        } catch (e: Exception) {
+            val msg = e.message.orEmpty().lowercase()
+            if (msg.contains("limit") || msg.contains("too long") || msg.contains("exceeded")) {
+                throw PayloadTooLargeException("Multipart part exceeds allowed size limit.")
+            }
+            throw ValidationException("Malformed multipart/form-data payload.")
+        }
+
+        val rawPhoto = photoBytes ?: throw ValidationException("Missing required 'photo' file part.")
+        val detectedMime = detectImageMimeType(rawPhoto)
+            ?: throw UnsupportedMediaTypeException("Photo does not match valid JPEG, PNG, or WebP magic bytes.")
+
+        val metadata = if (metadataJson.isNullOrBlank()) {
+            PhotoEditMetadataDto()
+        } else {
+            try {
+                lenientJson.decodeFromString<PhotoEditMetadataDto>(metadataJson!!)
+            } catch (_: Exception) {
+                throw ValidationException("Invalid JSON in 'metadata' part.")
+            }
+        }
+
+        if (metadata.preset.length > 40) {
+            throw ValidationException("preset must be at most 40 characters.")
+        }
+        if (metadata.customPrompt.length > 400) {
+            throw ValidationException("customPrompt must be at most 400 characters.")
+        }
+        if ((metadata.previousInteractionId?.length ?: 0) > 160) {
+            throw ValidationException("previousInteractionId must be at most 160 characters.")
+        }
+
+        return ParsedPhotoEditRequest(
+            metadata = metadata,
+            photo = UploadedPhoto(slotIndex = 0, mimeType = detectedMime, bytes = rawPhoto)
         )
     }
 

@@ -159,3 +159,19 @@ data class CopilotReplyDto(
 data class CopilotRepliesResponseDto(
     val replies: List<CopilotReplyDto>
 )
+
+@Serializable
+data class PhotoEditMetadataDto(
+    val preset: String = "STUDIO_ENHANCE",
+    val customPrompt: String = "",
+    val previousInteractionId: String? = null
+)
+
+@Serializable
+data class PhotoEditResponseDto(
+    val imageBase64: String,
+    val mimeType: String,
+    val interactionId: String? = null,
+    val appliedSummary: String,
+    val modelUsed: String
+)

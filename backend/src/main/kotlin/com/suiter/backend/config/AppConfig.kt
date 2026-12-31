@@ -18,7 +18,8 @@ enum class AuthMode {
 data class AppConfig(
     val port: Int = 8080,
     val geminiApiKey: String = "",
-    val geminiModel: String = "gemini-2.5-flash",
+    val geminiModel: String = "gemini-helium",
+    val geminiImageModel: String = "gemini-nano-banana-2.1",
     val geminiTimeoutMs: Long = 35_000L,
     val rateLimitPerMinute: Int = 20,
     val rateLimitDailyMax: Int = 200,
@@ -39,7 +40,8 @@ data class AppConfig(
             }
 
             val geminiApiKey = env["GEMINI_API_KEY"]?.trim().orEmpty()
-            val geminiModel = env["GEMINI_MODEL"]?.trim()?.takeIf { it.isNotEmpty() } ?: "gemini-2.5-flash"
+            val geminiModel = env["GEMINI_MODEL"]?.trim()?.takeIf { it.isNotEmpty() } ?: "gemini-helium"
+            val geminiImageModel = env["GEMINI_IMAGE_MODEL"]?.trim()?.takeIf { it.isNotEmpty() } ?: "gemini-nano-banana-2.1"
 
             val geminiTimeoutMs = env["GEMINI_TIMEOUT_MS"]?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
                 val parsed = raw.toLongOrNull()
@@ -77,6 +79,7 @@ data class AppConfig(
                 port = port,
                 geminiApiKey = geminiApiKey,
                 geminiModel = geminiModel,
+                geminiImageModel = geminiImageModel,
                 geminiTimeoutMs = geminiTimeoutMs,
                 rateLimitPerMinute = rateLimitPerMinute,
                 rateLimitDailyMax = rateLimitDailyMax,

@@ -62,7 +62,40 @@ class GeminiClientTest {
         assertEquals("""{"ok":true}""", result)
         assertEquals("secret-test-key", capturedHeader)
         assertFalse(capturedUrl.contains("key="))
-        assertTrue(capturedUrl.endsWith("/v1beta/models/gemini-2.5-flash:generateContent"))
+        assertTrue(capturedUrl.endsWith("/v1beta/models/gemini-helium:generateContent"))
+    }
+
+    @Test
+    fun `editPhoto posts to Interactions API with gemini-nano-banana-2_1 and decodes output_image`() = runBlocking {
+        var capturedHeader: String? = null
+        var capturedRevision: String? = null
+        var capturedUrl = ""
+        val sampleOutBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+        val encodedOut = java.util.Base64.getEncoder().encodeToString(sampleOutBytes)
+
+        val engine = MockEngine { request ->
+            capturedHeader = request.headers["x-goog-api-key"]
+            capturedRevision = request.headers["Api-Revision"]
+            capturedUrl = request.url.toString()
+            respond(
+                content = """{"id":"int_photo_123","output_image":{"mime_type":"image/png","data":"$encodedOut"}}""",
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Application.Json.toString())
+            )
+        }
+        val client = GeminiClient(AppConfig(geminiApiKey = "secret-test-key"), engine)
+        val edited = client.editPhoto(
+            image = GeminiImageInput("image/jpeg", byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())),
+            instruction = "Warm golden hour lighting"
+        )
+
+        assertEquals("secret-test-key", capturedHeader)
+        assertEquals("2026-05-20", capturedRevision)
+        assertTrue(capturedUrl.endsWith("/v1beta/interactions"))
+        assertEquals("int_photo_123", edited.interactionId)
+        assertEquals("image/png", edited.mimeType)
+        assertEquals("gemini-nano-banana-2.1", edited.modelUsed)
+        assertEquals(sampleOutBytes.size, edited.bytes.size)
     }
 
     @Test

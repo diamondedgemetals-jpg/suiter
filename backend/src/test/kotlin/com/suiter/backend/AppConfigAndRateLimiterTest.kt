@@ -19,7 +19,8 @@ class AppConfigAndRateLimiterTest {
         val defaultCfg = AppConfig.fromEnv(emptyMap())
         assertEquals(8080, defaultCfg.port)
         assertEquals(AuthMode.NONE, defaultCfg.authMode)
-        assertEquals("gemini-2.5-flash", defaultCfg.geminiModel)
+        assertEquals("gemini-helium", defaultCfg.geminiModel)
+        assertEquals("gemini-nano-banana-2.1", defaultCfg.geminiImageModel)
 
         val customCfg = AppConfig.fromEnv(
             mapOf(

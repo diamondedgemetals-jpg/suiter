@@ -38,6 +38,13 @@ data class GeminiImageInput(
     val bytes: ByteArray
 )
 
+data class GeminiEditedImageResult(
+    val bytes: ByteArray,
+    val mimeType: String,
+    val interactionId: String?,
+    val modelUsed: String
+)
+
 interface AiTextClient {
     suspend fun generateStructuredJson(
         systemPrompt: String,
@@ -46,6 +53,14 @@ interface AiTextClient {
         images: List<GeminiImageInput> = emptyList(),
         isMultimodal: Boolean = images.isNotEmpty()
     ): String
+
+    suspend fun editPhoto(
+        image: GeminiImageInput,
+        instruction: String,
+        previousInteractionId: String? = null
+    ): GeminiEditedImageResult {
+        throw ProviderUnavailableException("AI photo editing is not configured.")
+    }
 }
 
 class GeminiClient(
@@ -247,6 +262,154 @@ class GeminiClient(
                 put("responseSchema", responseSchema)
             })
         }
+    }
+
+    override suspend fun editPhoto(
+        image: GeminiImageInput,
+        instruction: String,
+        previousInteractionId: String?
+    ): GeminiEditedImageResult {
+        val apiKey = config.geminiApiKey.trim()
+        if (apiKey.isEmpty()) {
+            throw ProviderUnavailableException("AI provider is not configured on the server.")
+        }
+
+        val effectiveTimeoutMs = maxOf(config.geminiTimeoutMs, 60_000L)
+        val base64Input = Base64.getEncoder().encodeToString(image.bytes)
+        val requestPayload = buildJsonObject {
+            put("model", config.geminiImageModel)
+            if (!previousInteractionId.isNullOrBlank()) {
+                put("previous_interaction_id", previousInteractionId.trim())
+            }
+            put("input", buildJsonArray {
+                add(buildJsonObject {
+                    put("type", "text")
+                    put("text", instruction)
+                })
+                add(buildJsonObject {
+                    put("type", "image")
+                    put("mime_type", image.mimeType)
+                    put("data", base64Input)
+                })
+            })
+        }
+
+        val serializedBody = json.encodeToString(JsonObject.serializer(), requestPayload)
+        val url = "${baseUrl.trimEnd('/')}/v1beta/interactions"
+
+        val response = try {
+            httpClient.post(url) {
+                header("x-goog-api-key", apiKey)
+                header("Api-Revision", "2026-05-20")
+                contentType(ContentType.Application.Json)
+                timeout {
+                    connectTimeoutMillis = 10_000L
+                    requestTimeoutMillis = effectiveTimeoutMs
+                    socketTimeoutMillis = effectiveTimeoutMs
+                }
+                setBody(serializedBody)
+            }
+        } catch (e: Exception) {
+            throw ProviderUnavailableException("Unable to reach AI photo editor in time.")
+        }
+
+        val status = response.status
+        val responseBody = response.bodyAsText()
+
+        if (status == HttpStatusCode.TooManyRequests || isQuotaExhaustedBody(responseBody)) {
+            throw ProviderQuotaExceededException()
+        }
+        if (status.value >= 500) {
+            throw ProviderUnavailableException()
+        }
+        if (status.value >= 400) {
+            throw ProviderUnavailableException("AI photo editor rejected the request.")
+        }
+
+        return extractInteractionEditedImage(responseBody, config.geminiImageModel)
+    }
+
+    private fun extractInteractionEditedImage(
+        responseBody: String,
+        modelUsed: String
+    ): GeminiEditedImageResult {
+        val root = try {
+            json.parseToJsonElement(responseBody).jsonObject
+        } catch (_: Exception) {
+            throw ProviderBadResponseException()
+        }
+
+        val interactionId = (root["id"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+
+        // 1. Direct convenience field: output_image
+        val directOutputImage = root["output_image"] as? JsonObject
+        val directData = (directOutputImage?.get("data") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+        val directMime = (directOutputImage?.get("mime_type") as? JsonPrimitive)?.content
+            ?: (directOutputImage?.get("mimeType") as? JsonPrimitive)?.content
+
+        var foundData: String? = directData
+        var foundMime: String? = directMime
+
+        // 2. Steps schema (Interactions API v1beta): steps[].content[] where type == "image"
+        if (foundData == null) {
+            val steps = root["steps"] as? JsonArray
+            if (steps != null) {
+                for (stepEl in steps) {
+                    val stepObj = stepEl as? JsonObject ?: continue
+                    val stepType = (stepObj["type"] as? JsonPrimitive)?.content
+                    if (stepType != null && stepType != "model_output") continue
+                    val contents = stepObj["content"] as? JsonArray ?: continue
+                    for (contentEl in contents) {
+                        val contentObj = contentEl as? JsonObject ?: continue
+                        val cType = (contentObj["type"] as? JsonPrimitive)?.content
+                        if (cType == "image") {
+                            val dataStr = (contentObj["data"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                            if (dataStr != null) {
+                                foundData = dataStr
+                                foundMime = (contentObj["mime_type"] as? JsonPrimitive)?.content
+                                    ?: (contentObj["mimeType"] as? JsonPrimitive)?.content
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Outputs array fallback (legacy/alternate Interactions payload)
+        if (foundData == null) {
+            val outputs = root["outputs"] as? JsonArray
+            if (outputs != null) {
+                for (outEl in outputs) {
+                    val outObj = outEl as? JsonObject ?: continue
+                    val cType = (outObj["type"] as? JsonPrimitive)?.content
+                    if (cType == "image") {
+                        val dataStr = (outObj["data"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                        if (dataStr != null) {
+                            foundData = dataStr
+                            foundMime = (outObj["mime_type"] as? JsonPrimitive)?.content
+                                ?: (outObj["mimeType"] as? JsonPrimitive)?.content
+                        }
+                    }
+                }
+            }
+        }
+
+        val encoded = foundData ?: throw ProviderBadResponseException("AI photo editor did not return an edited image.")
+        val decodedBytes = try {
+            Base64.getDecoder().decode(encoded)
+        } catch (_: IllegalArgumentException) {
+            throw ProviderBadResponseException("AI photo editor returned invalid image encoding.")
+        }
+        if (decodedBytes.isEmpty()) {
+            throw ProviderBadResponseException("AI photo editor returned an empty image.")
+        }
+
+        return GeminiEditedImageResult(
+            bytes = decodedBytes,
+            mimeType = foundMime?.takeIf { it.startsWith("image/") } ?: "image/png",
+            interactionId = interactionId,
+            modelUsed = modelUsed
+        )
     }
 
     fun close() {

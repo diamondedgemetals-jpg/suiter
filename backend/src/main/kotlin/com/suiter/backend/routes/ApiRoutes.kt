@@ -54,6 +54,13 @@ fun Route.registerApiRoutes(
             val response = coachingService.generateCopilotReplies(request)
             call.respond(HttpStatusCode.OK, response)
         }
+
+        post("/photo/edit") {
+            guardAiEndpoint(call, config, rateLimiter)
+            val parsed = RequestValidator.receiveBoundedPhotoEditMultipart(call)
+            val response = coachingService.editPhoto(parsed)
+            call.respond(HttpStatusCode.OK, response)
+        }
     }
 }
 
