@@ -32,7 +32,7 @@
   <div class="container">
     <h1>Suiter Privacy Policy</h1>
     <div class="meta">
-      <strong>Last Updated:</strong> October 2026<br>
+      <strong>Last Updated:</strong> December 2026<br>
       <strong>Data Controller / Contact:</strong> diamondedgemetals@gmail.com
     </div>
 
@@ -42,7 +42,8 @@
     <h2>2. Data We Collect</h2>
     <p>We collect only the minimum data required to deliver our profile audit and dating coach services:</p>
     <ul>
-      <li><strong>Profile Photos:</strong> Photos that you explicitly choose using the zero-permission Android Photo Picker. We do NOT request broad media storage permissions (READ_EXTERNAL_STORAGE or READ_MEDIA_IMAGES).</li>
+      <li><strong>Account Information (Optional Google Sign-In):</strong> If you choose to sign in with Google via Firebase Authentication, we receive your Google account User ID (UID), email address, and display name solely for account management and profile continuity.</li>
+      <li><strong>Profile Photos:</strong> Photos that you explicitly choose using the zero-permission Android Photo Picker. We strip EXIF/GPS metadata before upload and do NOT request broad media storage permissions (READ_EXTERNAL_STORAGE or READ_MEDIA_IMAGES).</li>
       <li><strong>Bio & Prompt Text:</strong> Dating profile bios, answers to prompt questions, and conversational snippets that you voluntarily paste or type into the app.</li>
       <li><strong>Preferences:</strong> Gender and dating orientation preferences selected to customize app recommendations.</li>
       <li><strong>Purchase Data:</strong> Subscription status and entitlement records managed via Google Play Billing and RevenueCat SDK. We do NOT receive or store your credit card numbers or financial details.</li>
@@ -61,7 +62,8 @@
 
     <h2>4. AI Processing & Third-Party Providers</h2>
     <ul>
-      <li><strong>Google Gemini AI:</strong> Profile analysis, bio rewrites, and conversational tips are generated using Google Gemini AI models. Data transmitted for AI processing is encrypted in transit using industry-standard TLS encryption.</li>
+      <li><strong>Google Gemini AI (Text &amp; Nano Banana Image Studio):</strong> Profile analysis, bio rewrites, conversational coaching, and optional AI Studio photo enhancements are generated via our secure backend using Google Gemini AI models. Data transmitted for AI processing is encrypted in transit using TLS and is not stored on our backend servers.</li>
+      <li><strong>Firebase Authentication:</strong> Manages optional Google Sign-In identity verification and account deletion.</li>
       <li><strong>RevenueCat:</strong> We utilize RevenueCat SDK to verify subscription status and manage pro entitlements ('profilepulse_pro').</li>
     </ul>
 
@@ -71,9 +73,9 @@
     <h2>6. User Control & Complete Data Deletion</h2>
     <p>In strict compliance with Google Play's User Data & Data Deletion policies, you maintain full control:</p>
     <ul>
-      <li><strong>1-Tap Photo Deletion:</strong> In Settings, tap "Delete My Photos & Cached Audits" to instantly erase all photos and cached scores from the app.</li>
-      <li><strong>Complete Account Wipe:</strong> In Settings, tap "Delete My Account & All Data" to permanently purge all onboarding records, preferences, bios, and report logs.</li>
-      <li><strong>Manual Deletion Request:</strong> You may also email our data team at <a href="mailto:diamondedgemetals@gmail.com">diamondedgemetals@gmail.com</a> with "Data Deletion Request" in the subject line, and any associated records will be permanently expunged within 30 days.</li>
+      <li><strong>1-Tap Photo Deletion:</strong> In Settings, tap "Delete My Photos &amp; Cached Audits" to instantly erase all photos and cached scores from the app.</li>
+      <li><strong>Complete Account Wipe:</strong> In Settings, tap "Delete My Account &amp; All Data" to permanently delete your Firebase Authentication account (if signed in), clear Credential Manager state, erase cached AI photo edits, and purge all local onboarding records, preferences, bios, and report logs.</li>
+      <li><strong>Web / Email Deletion Request:</strong> Visit our <a href="delete-account.html">Account &amp; Profile Deletion Request page</a> or email <a href="mailto:diamondedgemetals@gmail.com">diamondedgemetals@gmail.com</a> with "Data Deletion Request" in the subject line, and any associated records will be permanently expunged within 30 days.</li>
     </ul>
 
     <h2>7. Google Play Billing & Subscriptions</h2>
